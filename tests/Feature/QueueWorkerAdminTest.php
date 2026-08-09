@@ -220,8 +220,8 @@ class QueueWorkerAdminTest extends TestCase
      * No hardcoded project path: the page's own output is built purely
      * from runtime-resolved base_path()/storage_path() values, so it
      * never contains a stale/previous project folder name (the exact
-     * class of bug this whole feature exists to prevent — e.g. an old
-     * "rj14" folder name surviving a project rename/move).
+     * class of bug this whole feature exists to prevent — e.g. a leftover
+     * "legacy-project" folder name surviving a project rename/move).
      */
     public function test_admin_page_never_contains_a_hardcoded_previous_project_folder_name(): void
     {
@@ -232,7 +232,7 @@ class QueueWorkerAdminTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.queue-worker.index'));
 
         $response->assertOk();
-        $response->assertDontSee('rj14');
+        $response->assertDontSee('legacy-project');
     }
 
     public function test_admin_diagnostics_reports_bat_missing_and_tr_unknown_when_nothing_is_installed_yet(): void

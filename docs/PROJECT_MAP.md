@@ -1,7 +1,7 @@
 # خريطة المشروع — Smart Contract Collector
 ## PROJECT_MAP.md
 
-**المسار الرسمي للمشروع:** `C:\laragon\www\SmartContractCollector`
+**مثال على مسار التثبيت (Windows):** `cd SmartContractCollector` — المشروع قابل للتثبيت في أي مسار على أي جهاز؛ لا يعتمد الكود على مسار ثابت (انظر `docs/PROJECT_PLAN.md` قسم 0.3).
 **تاريخ الإنشاء:** 2026-08-06
 **الغرض:** خريطة فعلية للمكونات (Routes / Controllers / Models / Jobs / Services / Views / Migrations / Python Collector / Queue / Analysis Tools / Benchmarks) — مرجع.Orientation للفريق لمعرفة ما هو مبرمج فعليًا لا ما هو مخطط له. تُحدّث هذه الخريطة مع كل تغيير برمجي لاحق في مكوناتها.
 

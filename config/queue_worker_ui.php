@@ -11,7 +11,7 @@
  * about whether a worker process is actually consuming it).
  *
  * The worker/task name below is deliberately NOT a project-specific
- * hardcoded string like "RJ14 Laravel Queue Worker" — it is entirely
+ * hardcoded string like "SmartContractCollector Laravel Queue Worker" — it is entirely
  * config/env-driven so it can be renamed per deployment without touching
  * any PHP code, and it is the ONLY source ever used to build the
  * read-only query command or the Windows start command; a request can

@@ -480,12 +480,11 @@ class QueueWorkerUiStatusService
      * task will invoke when it fires or when /Run is called) with the
      * canonical run-worker.bat this installer just wrote. If they match,
      * nothing happens (the existing task is already wired to the right
-     * .bat). On a mismatch — classically after the project moved from the
-     * old layout to the current one (e.g. `C:\laragon\www\rj14\...` →
-     * `C:\laragon\www\SmartContractCollector\...`), where the task itself
-     * still exists under the same `-TaskName` but its /TR still points at
-     * the long-dead old .bat — this issues `schtasks /Change /TN <name>
-     * /TR <newBat>`.
+     * .bat). On a mismatch — classically after the project folder moved
+     * (e.g. `C:\old\path\to\project\...` → `C:\new\path\to\project\...`),
+     * where the task itself still exists under the same `-TaskName` but its
+     * /TR still points at the long-dead old .bat — this issues `schtasks
+     * /Change /TN <name> /TR <newBat>`.
      *
      * Returns:
      *   - null          → either the /TR already matched, or the /Change

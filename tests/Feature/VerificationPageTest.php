@@ -202,7 +202,7 @@ class VerificationPageTest extends TestCase
      * The missing-report notice may name the report file generically (a
      * static, translated sentence — see app.verify_report_missing_notice),
      * but the page must never leak the real on-disk absolute path (e.g.
-     * "C:\laragon\www\rj14\storage\app\datasets\dataset_001").
+     * "C:\path\to\project\storage\app\datasets\dataset_001").
      */
     public function test_the_verify_page_never_leaks_the_storage_filesystem_path(): void
     {

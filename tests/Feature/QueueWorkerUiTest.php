@@ -852,7 +852,7 @@ class QueueWorkerUiTest extends TestCase
     /**
      * The "stale /TR" branch — task exists ("stopped") but its /TR still
      * points at the project's old layout (e.g. after the project moved
-     * from `C:\laragon\www\rj14` to `C:\laragon\www\SmartContractCollector`).
+     * from `C:\old\path\to\project` to `C:\new\path\to\project`).
      * install() must update /TR to the freshly-written bat (via
      * `schtasks /Change /TN ... /TR <newBat>`) and only then /Run, never
      * just /Run against the still-stale path.
@@ -918,7 +918,7 @@ class QueueWorkerUiTest extends TestCase
         $this->fakePhpBinary();
         $fake = $this->fakeRunner();
         $fake->queueResult(FakeQueueWorkerCommandRunner::ok("Status:               Ready\r\n")); // fresh re-check: stopped
-        $fake->queueResult(FakeQueueWorkerCommandRunner::ok("<Task><Actions><Exec><Command>C:\\laragon\\www\\rj14\\storage\\app\\queue-worker\\run-worker.bat</Command></Exec></Actions></Task>"));
+        $fake->queueResult(FakeQueueWorkerCommandRunner::ok("<Task><Actions><Exec><Command>C:\\old\\path\\SmartContractCollector\\storage\\app\\queue-worker\\run-worker.bat</Command></Exec></Actions></Task>"));
         $fake->queueResult(FakeQueueWorkerCommandRunner::failed('', 'ERROR: Access is denied.', 5)); // /Change fails
         $fake->queueResult(FakeQueueWorkerCommandRunner::ok('SUCCESS: The scheduled task was created.')); // /Create /F recovers it
         $fake->queueResult(FakeQueueWorkerCommandRunner::ok("Status:               Ready\r\n")); // post-create /Query verification
@@ -948,7 +948,7 @@ class QueueWorkerUiTest extends TestCase
         $this->fakePhpBinary();
         $fake = $this->fakeRunner();
         $fake->queueResult(FakeQueueWorkerCommandRunner::ok("Status:               Ready\r\n")); // fresh re-check: stopped
-        $fake->queueResult(FakeQueueWorkerCommandRunner::ok("<Task><Actions><Exec><Command>C:\\laragon\\www\\rj14\\storage\\app\\queue-worker\\run-worker.bat</Command></Exec></Actions></Task>"));
+        $fake->queueResult(FakeQueueWorkerCommandRunner::ok("<Task><Actions><Exec><Command>C:\\old\\path\\SmartContractCollector\\storage\\app\\queue-worker\\run-worker.bat</Command></Exec></Actions></Task>"));
         $fake->queueResult(FakeQueueWorkerCommandRunner::failed('', 'ERROR: Access is denied.', 5)); // /Change fails
         $fake->queueResult(FakeQueueWorkerCommandRunner::failed('', 'ERROR: Access is denied.', 5)); // /Create /F also fails
 
@@ -1058,7 +1058,14 @@ class QueueWorkerUiTest extends TestCase
         $this->fakePhpBinary();
         $fake = $this->fakeRunner();
         $this->bindRealProcessDetector();
-        $batPath = storage_path('app/queue-worker/run-worker.bat');
+        // Must match App\Services\QueueWorkerInstaller::ensureValidRunWorkerBat()'s
+        // own construction exactly (storage_path('app/queue-worker') then
+        // DIRECTORY_SEPARATOR.'run-worker.bat') rather than a single
+        // storage_path('app/queue-worker/run-worker.bat') call — Laravel's
+        // path helpers only normalize the join point, not slashes already
+        // inside the given path segment, so the two forms can otherwise
+        // differ by one separator on Windows.
+        $batPath = storage_path('app/queue-worker').DIRECTORY_SEPARATOR.'run-worker.bat';
 
         $fake->queueResult(FakeQueueWorkerCommandRunner::ok($this->processQueryJson([]))); // not running yet
         $fake->queueResult(FakeQueueWorkerCommandRunner::ok('')); // the cmd.exe /c start launcher
@@ -1435,11 +1442,17 @@ class QueueWorkerUiTest extends TestCase
 
     /**
      * The configured worker name must always come from config/env — never
-     * the real deploy tooling's own program name ("rj14-worker", used by
-     * App\Console\Commands\CollectorSupervisorConfig /
-     * deploy/generated/rj14-worker.conf, both untouched by this feature).
+     * duplicated as an independent hardcoded literal anywhere else. The
+     * real deploy tooling's own program name
+     * (App\Console\Commands\CollectorSupervisorConfig's default, also used
+     * by deploy/generated/smart-contract-collector-worker.conf) and this
+     * UI's config('queue_worker_ui.linux_supervisor_name') default are the
+     * same string ("smart-contract-collector-worker") by convention — but
+     * `config/queue_worker_ui.php` must remain the only file that defines
+     * it; every other file here must reference it through config(), never
+     * hardcode its own separate copy of the literal.
      */
-    public function test_the_ui_never_hardcodes_the_real_deploy_supervisor_name(): void
+    public function test_the_ui_never_hardcodes_a_duplicate_copy_of_the_supervisor_name(): void
     {
         $this->setOs('linux');
         $this->fakeRunner()->queueResult(FakeQueueWorkerCommandRunner::ok('smart-contract-collector-worker   STOPPED   Not started'));
@@ -1447,21 +1460,18 @@ class QueueWorkerUiTest extends TestCase
 
         $response = $this->actingAs($admin)->get(route('collect.index'));
         $response->assertOk();
-        $response->assertDontSee('rj14-worker');
 
         $cardSource = File::get(resource_path('views/partials/queue-worker-status-card.blade.php'));
         $actionsSource = File::get(resource_path('views/partials/queue-worker-start-actions.blade.php'));
         $serviceSource = File::get(app_path('Services/QueueWorkerUiStatusService.php'));
         $installerSource = File::get(app_path('Services/QueueWorkerInstaller.php'));
         $detectorSource = File::get(app_path('Services/QueueWorkerPhpCliDetector.php'));
-        $configSource = File::get(config_path('queue_worker_ui.php'));
 
-        $this->assertStringNotContainsString("'rj14-worker'", $cardSource);
-        $this->assertStringNotContainsString("'rj14-worker'", $actionsSource);
-        $this->assertStringNotContainsString("'rj14-worker'", $serviceSource);
-        $this->assertStringNotContainsString("'rj14-worker'", $installerSource);
-        $this->assertStringNotContainsString("'rj14-worker'", $detectorSource);
-        $this->assertStringNotContainsString("'rj14-worker'", $configSource);
+        $this->assertStringNotContainsString("'smart-contract-collector-worker'", $cardSource);
+        $this->assertStringNotContainsString("'smart-contract-collector-worker'", $actionsSource);
+        $this->assertStringNotContainsString("'smart-contract-collector-worker'", $serviceSource);
+        $this->assertStringNotContainsString("'smart-contract-collector-worker'", $installerSource);
+        $this->assertStringNotContainsString("'smart-contract-collector-worker'", $detectorSource);
     }
 
     public function test_the_collect_page_still_renders_normally_alongside_the_card(): void

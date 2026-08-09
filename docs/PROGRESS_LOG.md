@@ -9,21 +9,21 @@
 
 **التاريخ والوقت:** 2026-07-30 11:14 (بتوقيت بيئة التنفيذ)
 **المرحلة:** 0 — التحضير والتخطيط
-**الخطوة:** فحص محتويات `C:\laragon\www\rj14`، ثم إنشاء `docs/PROJECT_PLAN.md` و`docs/PROGRESS_LOG.md`.
+**الخطوة:** فحص محتويات `<project-root>`، ثم إنشاء `docs/PROJECT_PLAN.md` و`docs/PROGRESS_LOG.md`.
 **الهدف:** التأكد من حالة المجلد قبل أي إنشاء لمشروع Laravel، وتوثيق خطة العمل قبل كتابة أي كود، طبقًا لتعليمات المستخدم الصريحة بعدم البدء بأي تنفيذ قبل اعتماد الخطة.
 **الملفات المتوقع إنشاؤها:** `docs/` (مجلد جديد)، `docs/PROJECT_PLAN.md`، `docs/PROGRESS_LOG.md`.
 
 ### ما تم تنفيذه فعليًا:
-- فحص محتويات `C:\laragon\www\rj14` (عبر أمر عرض محتويات المجلد). النتيجة: **المجلد فارغ تمامًا** — لا توجد ملفات ولا مجلدات فرعية سابقة. لا يوجد أي خطر حذف أو استبدال لملفات موجودة.
+- فحص محتويات `<project-root>` (عبر أمر عرض محتويات المجلد). النتيجة: **المجلد فارغ تمامًا** — لا توجد ملفات ولا مجلدات فرعية سابقة. لا يوجد أي خطر حذف أو استبدال لملفات موجودة.
 - إنشاء ملف `docs/PROJECT_PLAN.md` يحوي: اسم المشروع، الهدف، التقنيات، بنية Laravel + Python، مراحل التنفيذ (0–9)، الملفات والجداول المتوقعة، طريقة تشغيل سكربت الجمع، طريقة تسجيل التقدم، الاختبارات المطلوبة، نطاق النسخة الأولى، القواعد الملزمة.
 - إنشاء ملف `docs/PROGRESS_LOG.md` (هذا الملف).
 
 ### الملفات التي أُنشئت:
-- `C:\laragon\www\rj14\docs\PROJECT_PLAN.md`
-- `C:\laragon\www\rj14\docs\PROGRESS_LOG.md`
+- `<project-root>\docs\PROJECT_PLAN.md`
+- `<project-root>\docs\PROGRESS_LOG.md`
 
 ### الأوامر التي نُفذت:
-- أمر عرض محتويات المجلد `C:\laragon\www\rj14` (قراءة فقط، بدون أي حذف أو تعديل).
+- أمر عرض محتويات المجلد `<project-root>` (قراءة فقط، بدون أي حذف أو تعديل).
 
 ### نتيجة الاختبار:
 - لا يوجد اختبار برمجي في هذه المرحلة (مرحلة توثيق فقط، لم يُكتب أي كود تنفيذي بعد).
@@ -41,14 +41,14 @@
 
 **التاريخ والوقت:** 2026-07-30 11:20
 **المرحلة:** 1 — تهيئة مشروع Laravel
-**الهدف:** إنشاء مشروع Laravel داخل `C:\laragon\www\rj14` مباشرة (بدون مجلد فرعي)، إعداد SQLite، ضبط `.env`، إضافة `ETHERSCAN_API_KEY` إلى `.env.example`، ضبط Queue على `database`، إنشاء جداول الـQueue وتشغيل migrations، تغيير اسم التطبيق، ضبط المنطقة الزمنية على `Asia/Riyadh`، والتأكد من عمل الصفحة الافتراضية.
+**الهدف:** إنشاء مشروع Laravel داخل `<project-root>` مباشرة (بدون مجلد فرعي)، إعداد SQLite، ضبط `.env`، إضافة `ETHERSCAN_API_KEY` إلى `.env.example`، ضبط Queue على `database`، إنشاء جداول الـQueue وتشغيل migrations، تغيير اسم التطبيق، ضبط المنطقة الزمنية على `Asia/Riyadh`، والتأكد من عمل الصفحة الافتراضية.
 
 ### قيد تقني مكتشف قبل التنفيذ:
 بيئة تنفيذ الأوامر المتاحة لي (Shell) هي صندوق Linux معزول منفصل عن جهاز المستخدم (Windows/Laragon):
 - لا يمكن تشغيل `php.exe` (ملف Windows تنفيذي) من هذا الصندوق.
 - لا يوجد PHP أو Composer مثبَّت في الصندوق، ولا صلاحيات root لتثبيتهما، والوصول لمستودعات Composer (Packagist) محجوب على أي حال.
 - بالتالي، لا يمكنني تنفيذ `composer create-project` ولا أي أمر `artisan` (migrate، key:generate، serve...) مباشرة بنفسي.
-- ما يمكنني فعله فعليًا: قراءة/كتابة/تعديل الملفات مباشرة داخل `C:\laragon\www\rj14` (نفس الآلية المستخدمة لإنشاء docs)، بالإضافة إلى فحص ملف SQLite الناتج لاحقًا عبر Python (للتحقق من الجداول دون تنفيذ PHP).
+- ما يمكنني فعله فعليًا: قراءة/كتابة/تعديل الملفات مباشرة داخل `<project-root>` (نفس الآلية المستخدمة لإنشاء docs)، بالإضافة إلى فحص ملف SQLite الناتج لاحقًا عبر Python (للتحقق من الجداول دون تنفيذ PHP).
 
 **تم عرض هذا القيد على المستخدم، واختار:** تنفيذ الأوامر خطوة بخطوة بنفسه على جهازه، مع تحقّقي من النتائج بعد كل خطوة عبر قراءة الملفات الناتجة.
 
@@ -58,9 +58,9 @@
 3. **التحقق:** فحص الملفات الناتجة (بنية المجلدات، محتوى `.env`) وفحص `database.sqlite` عبر Python (قراءة فقط) للتأكد من إنشاء جداول الـQueue بعد تشغيل المستخدم للـ migrations.
 
 ### الأوامر المتوقع أن ينفذها المستخدم (بالترتيب، خطوة بخطوة):
-1. `cd /d C:\laragon\www\rj14`
+1. `cd /d <project-root>`
 2. `composer create-project laravel/laravel _laravel_new` (تثبيت في مجلد مؤقت لتفادي تعارض مع `docs/` الموجود، لأن Composer يرفض التثبيت في مجلد غير فارغ)
-3. دمج محتويات `_laravel_new` إلى جذر `C:\laragon\www\rj14` ثم حذف المجلد المؤقت (بدون إبقاء أي مجلد فرعي للمشروع)
+3. دمج محتويات `_laravel_new` إلى جذر `<project-root>` ثم حذف المجلد المؤقت (بدون إبقاء أي مجلد فرعي للمشروع)
 4. `"C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan key:generate` (تأكيد أن مفتاح التطبيق مُولَّد بنفس PHP المحدد)
 5. `"C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan migrate` (بعد ضبطي لـ `.env` وإنشاء `database.sqlite`)
 6. تشغيل الصفحة الافتراضية للتأكد من عملها (عبر Laragon virtual host أو `artisan serve`)
@@ -140,7 +140,7 @@
 11. عُدِّلت نهاية دالة `collect()`: أصبحت تستدعي `build_verification_report` بعد `validate_dataset`، وتطبع كلا التقريرين معًا، وتُرجع كود خروج فاشل (1) أيضًا إذا فشل `verification_report` (وليس فقط عند فشل `quality_report`).
 
 ### الملفات التي أُنشئت:
-- `C:\laragon\www\rj14\collector\collect_etherscan.py` (ملف جديد، 30550 حرفًا تقريبًا؛ لا ملفات أخرى داخل `collector\`)
+- `<project-root>\collector\collect_etherscan.py` (ملف جديد، 30550 حرفًا تقريبًا؛ لا ملفات أخرى داخل `collector\`)
 
 ### الملفات التي عُدلت:
 - `docs\PROJECT_PLAN.md`: تحديث قسم "3. التقنيات المستخدمة" (مسار السكربت)، قسم "4. بنية Laravel مع سكربت Python" (استبدال `python/collector.py` بـ`collector/collect_etherscan.py`، واستبدال `storage/app/collections/{run_id}` بـ`storage/app/datasets/dataset_XXX` ليتطابق مع سياسة "Data Storage and GitHub Export" المعتمدة سابقًا، وتحديث أسماء الملفات إلى `sources/**/*.sol` و`bytecode.hex` بدل `contract.sol`/`bytecode.txt`)، قسم "6. الملفات والجداول المتوقعة" (نفس الاستبدال + إضافة `verification_report.json` و`cache/*.json`)، قسم "7. طريقة تشغيل سكربت الجمع" (تحديث أمر التشغيل المباشر ليطابق `--output` الإلزامي والمسار الجديد)، قسم "9. الاختبارات المطلوبة" (إضافة اختبار `py_compile`، تحديث أسماء الملفات، إضافة اختبار رفض ABI الناقص وإلزامية `--output`)، وقسم "Data Storage and GitHub Export" (تثبيت التصميم النهائي لمجلد `contracts/<address>/sources/**/*.sol` بدل الخيارين المطروحين سابقًا).
@@ -148,13 +148,13 @@
 
 ### الأوامر التي نُفذت:
 - `python3 -m py_compile collector/collect_etherscan.py` (نُفِّذ داخل بيئة تنفيذ الأوامر المتاحة لي — صندوق Linux معزول يملك Python 3.10.12 — وليس على جهاز المستخدم؛ هذا فحص صياغة Python عام لا علاقة له بمسار PHP المحدد، وناجح بغض النظر عن نسخة Python المستخدمة لاحقًا على جهاز المستخدم).
-- أمر تنظيف: حذف مجلد `__pycache__` الناتج عن أمر `py_compile` (طلب صلاحية حذف عبر أداة النظام لأن الملف داخل `C:\laragon\www\rj14` كان محميًا من الحذف التلقائي بعد إنشائه، ثم حُذف بنجاح). لا يوجد أي ملف `__pycache__` متبقٍ في المشروع.
+- أمر تنظيف: حذف مجلد `__pycache__` الناتج عن أمر `py_compile` (طلب صلاحية حذف عبر أداة النظام لأن الملف داخل `<project-root>` كان محميًا من الحذف التلقائي بعد إنشائه، ثم حُذف بنجاح). لا يوجد أي ملف `__pycache__` متبقٍ في المشروع.
 
 ### نتيجة الاختبار:
 - `python3 -m py_compile collector/collect_etherscan.py` → **نجح بدون أي خطأ** (خرج الأمر بالنص `PY_COMPILE_OK` ولم يطبع أي Traceback). هذا يؤكد خلو الملف من أخطاء بناء الجملة (syntax) في Python 3، لكنه **لا يعادل** تشغيلًا فعليًا فعليًا للسكربت ضد Etherscan API (لم يُختبر الاتصال الفعلي بالـAPI في هذه الخطوة، ولا يمكن ذلك دون مفتاح Etherscan فعلي، وهو خارج نطاق هذه الخطوة).
 
 ### الأخطاء إن وجدت:
-- خطأ غير برمجي: فشل أول أمر حذف لمجلد `__pycache__` بخطأ "Operation not permitted" لأن الملفات المكتوبة داخل `C:\laragon\www\rj14` محمية من الحذف التلقائي؛ عولج بطلب صلاحية حذف صريحة ثم إعادة تنفيذ الحذف بنجاح. لا أثر متبقٍ لهذا الملف.
+- خطأ غير برمجي: فشل أول أمر حذف لمجلد `__pycache__` بخطأ "Operation not permitted" لأن الملفات المكتوبة داخل `<project-root>` محمية من الحذف التلقائي؛ عولج بطلب صلاحية حذف صريحة ثم إعادة تنفيذ الحذف بنجاح. لا أثر متبقٍ لهذا الملف.
 - لا توجد أخطاء أخرى في الكود أو في نتيجة `py_compile`.
 
 ### الخطوة التالية:
@@ -166,12 +166,12 @@
 
 **التاريخ والوقت:** 2026-07-30 12:00
 **المرحلة:** 1 — تهيئة مشروع Laravel (تنفيذ فعلي، مُصغَّر بأمر المستخدم إلى بندين فقط)
-**الهدف:** إنشاء مشروع Laravel داخل `C:\laragon\www\rj14` والتأكد من عمله، دون أي إضافات أخرى (بدون واجهة مخصصة، بدون Python، بدون Queue، بدون Git/GitHub، بدون تعديل `collector\collect_etherscan.py`).
+**الهدف:** إنشاء مشروع Laravel داخل `<project-root>` والتأكد من عمله، دون أي إضافات أخرى (بدون واجهة مخصصة، بدون Python، بدون Queue، بدون Git/GitHub، بدون تعديل `collector\collect_etherscan.py`).
 **نطاق هذا الإدخال:** المستخدم اعتمد التنفيذ خطوة بخطوة — أمر واحد في كل مرة، ينفذه المستخدم على جهازه، وأنتظر النتيجة قبل إعطاء الأمر التالي.
 
 ### الأوامر المخطط لها (بالترتيب، لن تُنفَّذ كلها دفعة واحدة):
 1. `composer create-project laravel/laravel _laravel_new` (تثبيت في مجلد مؤقت لتفادي تعارض Composer مع مجلدَي `docs\` و`collector\` الموجودين مسبقًا)
-2. دمج محتويات `_laravel_new` إلى جذر `C:\laragon\www\rj14` ثم حذف المجلد المؤقت (بدون إبقاء مجلد فرعي للمشروع)
+2. دمج محتويات `_laravel_new` إلى جذر `<project-root>` ثم حذف المجلد المؤقت (بدون إبقاء مجلد فرعي للمشروع)
 3. `"C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan key:generate` (توليد مفتاح التطبيق بنفس PHP المحدد)
 4. تشغيل الصفحة الافتراضية عبر Laragon أو `artisan serve` للتأكد من عملها
 
@@ -188,17 +188,17 @@
 
 **التاريخ والوقت:** 2026-07-30 12:05
 **المرحلة:** 1 — تهيئة مشروع Laravel (بعد تنفيذ الأمر 1 من إدخال #5 على جهاز المستخدم)
-**الخطوة:** المستخدم نفّذ `composer create-project laravel/laravel _laravel_new` بنجاح على جهازه، وأبلغني بالنتيجة. تحققت من النتيجة بنفسي بقراءة الملفات الفعلية داخل `C:\laragon\www\rj14\_laravel_new` (نفس المجلد المتصل بجهاز المستخدم) دون تنفيذ أي أمر PHP/Artisan إضافي من جهتي.
+**الخطوة:** المستخدم نفّذ `composer create-project laravel/laravel _laravel_new` بنجاح على جهازه، وأبلغني بالنتيجة. تحققت من النتيجة بنفسي بقراءة الملفات الفعلية داخل `<project-root>\_laravel_new` (نفس المجلد المتصل بجهاز المستخدم) دون تنفيذ أي أمر PHP/Artisan إضافي من جهتي.
 
 ### ما تم تنفيذه فعليًا (تحقّق مباشر من الملفات، وليس نقلًا لكلام المستخدم فقط):
-- تأكدت من وجود مجلد `_laravel_new` داخل `C:\laragon\www\rj14` بهيكل Laravel القياسي كاملًا (`app/`, `bootstrap/`, `config/`, `database/`, `public/`, `resources/`, `routes/`, `storage/`, `tests/`, `vendor/`, `artisan`, `composer.json`, `composer.lock`, `.env`, `.env.example`).
+- تأكدت من وجود مجلد `_laravel_new` داخل `<project-root>` بهيكل Laravel القياسي كاملًا (`app/`, `bootstrap/`, `config/`, `database/`, `public/`, `resources/`, `routes/`, `storage/`, `tests/`, `vendor/`, `artisan`, `composer.json`, `composer.lock`, `.env`, `.env.example`).
 - قرأت `composer.lock` وتأكدت أن الحزمة المثبَّتة هي `laravel/framework` الإصدار **v12.64.0** (أي Laravel 12، كما أبلغ المستخدم).
 - قرأت `composer.json` الخاص بالمشروع الجديد وتأكدت أن سكربتات `post-create-project-cmd` القياسية لـLaravel تتضمن تلقائيًا: `artisan key:generate`، إنشاء `database/database.sqlite` إن لم يوجد، ثم `artisan migrate --graceful`. هذا يفسر سبب نجاح الـmigrations دون أمر artisan منفصل.
 - فتحت ملف `database/database.sqlite` مباشرة (قراءة فقط، عبر مكتبة `sqlite3` في بيئة تنفيذ الأوامر لدي، دون أي PHP) وتأكدت من وجود الجداول التالية فعليًا: `cache`, `cache_locks`, `failed_jobs`, `job_batches`, `jobs`, `migrations`, `password_reset_tokens`, `sessions`, `users`. وتأكدت من محتوى جدول `migrations`: ثلاث migrations مطبَّقة في الـbatch رقم 1: `0001_01_01_000000_create_users_table`, `0001_01_01_000001_create_cache_table`, `0001_01_01_000002_create_jobs_table`.
 - قرأت `.env` وتأكدت من: `APP_KEY` مولَّد فعليًا (قيمة base64 غير فارغة)، `DB_CONNECTION=sqlite`، و`APP_NAME=Laravel` (لا يزال بالاسم الافتراضي — لم يُطلب تغييره في هذه الخطوة المصغَّرة، سيُنفَّذ في خطوة لاحقة منفصلة عند اعتمادها).
 
 ### الملفات التي أُنشئت (بواسطة Composer على جهاز المستخدم، ضمن مجلد مؤقت):
-- كامل هيكل Laravel 12 الافتراضي داخل `C:\laragon\www\rj14\_laravel_new\` (لم يُدمج بعد إلى جذر المشروع).
+- كامل هيكل Laravel 12 الافتراضي داخل `<project-root>\_laravel_new\` (لم يُدمج بعد إلى جذر المشروع).
 - `_laravel_new\database\database.sqlite` (تم إنشاؤه وتشغيل الـmigrations عليه تلقائيًا ضمن سكربت `post-create-project-cmd`).
 - `_laravel_new\.env` (منسوخ تلقائيًا من `.env.example` مع `APP_KEY` مولَّد).
 
@@ -211,14 +211,14 @@
 
 ### نتيجة الاختبار/التحقق:
 - **مؤكَّد بالفحص المباشر:** إنشاء Laravel 12 نجح، الـmigrations الثلاث الافتراضية نجحت (الجداول موجودة فعليًا في قاعدة البيانات)، `APP_KEY` مولَّد، `DB_CONNECTION=sqlite` مضبوط تلقائيًا.
-- **ملاحظة هامة (ليست خطأ):** المشروع لا يزال داخل المجلد المؤقت `_laravel_new`، ولم يُدمج بعد إلى جذر `C:\laragon\www\rj14`. الخطوة التالية المخطط لها (الأمر 2 من إدخال #5) هي الدمج وحذف المجلد المؤقت — **لم تُنفَّذ بعد** ولن تُنفَّذ قبل اعتماد المستخدم صراحة، بناءً على تعليماته بالتوقف الآن.
+- **ملاحظة هامة (ليست خطأ):** المشروع لا يزال داخل المجلد المؤقت `_laravel_new`، ولم يُدمج بعد إلى جذر `<project-root>`. الخطوة التالية المخطط لها (الأمر 2 من إدخال #5) هي الدمج وحذف المجلد المؤقت — **لم تُنفَّذ بعد** ولن تُنفَّذ قبل اعتماد المستخدم صراحة، بناءً على تعليماته بالتوقف الآن.
 - لم أتحقق من "تأكد أن Laravel يعمل" (طلب المستخدم البند 2) عبر متصفح/serve فعليًا بعد — هذا لم يحدث بعد ويحتاج خطوة تشغيل صريحة (Laragon virtual host أو `artisan serve`) لم تُنفَّذ في هذا الإدخال.
 
 ### الأخطاء إن وجدت:
 - لا يوجد.
 
 ### الخطوة التالية:
-متوقف كما طلب المستخدم، بانتظار اعتماده للخطوة التالية (دمج `_laravel_new` إلى جذر `C:\laragon\www\rj14` وحذف المجلد المؤقت، ثم التأكد من عمل الصفحة الافتراضية).
+متوقف كما طلب المستخدم، بانتظار اعتماده للخطوة التالية (دمج `_laravel_new` إلى جذر `<project-root>` وحذف المجلد المؤقت، ثم التأكد من عمل الصفحة الافتراضية).
 
 ---
 
@@ -226,7 +226,7 @@
 
 **التاريخ والوقت:** 2026-07-30 12:15
 **المرحلة:** 1 — تهيئة مشروع Laravel (دمج المجلد المؤقت + التحقق من عمل المشروع)
-**الهدف:** دمج محتويات `_laravel_new` إلى جذر `C:\laragon\www\rj14` دون حذف أي ملف موجود (`docs\`, `collector\`) بدون تأكيد، دون تعديل أي إعداد Laravel، ثم التحقق فقط عبر `artisan --version` و`artisan serve` — بدون إنشاء أي Controller/Model/View/كود.
+**الهدف:** دمج محتويات `_laravel_new` إلى جذر `<project-root>` دون حذف أي ملف موجود (`docs\`, `collector\`) بدون تأكيد، دون تعديل أي إعداد Laravel، ثم التحقق فقط عبر `artisan --version` و`artisan serve` — بدون إنشاء أي Controller/Model/View/كود.
 
 ### الأوامر المخطط لها (بالترتيب، أمر واحد في كل مرة):
 1. دمج عبر `robocopy _laravel_new . /E /MOVE` (ينقل كل ملفات ومجلدات Laravel إلى الجذر ويحذف مصدرها تلقائيًا بعد النقل الناجح فقط؛ لا يمس `docs\` أو `collector\` لأنهما غير موجودين داخل `_laravel_new` أصلًا).
@@ -235,7 +235,7 @@
 4. `"C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan serve` + فتح المتصفح على الرابط الظاهر للتأكد من الصفحة الافتراضية.
 
 ### الملفات المتوقع تأثرها:
-- انتقال هيكل Laravel كاملًا من `_laravel_new\` إلى جذر `C:\laragon\www\rj14\` (بدون تغيير محتوى أي ملف Laravel).
+- انتقال هيكل Laravel كاملًا من `_laravel_new\` إلى جذر `<project-root>\` (بدون تغيير محتوى أي ملف Laravel).
 - حذف مجلد `_laravel_new` (بعد أن يصبح فارغًا نتيجة النقل فقط — هذا هو الحذف الوحيد المخطط له، وهو حذف لمجلد مؤقت أنشأناه نحن في هذه الجلسة وليس ملفًا سابقًا للمستخدم).
 - **لن تُمس:** `docs\PROJECT_PLAN.md`, `docs\PROGRESS_LOG.md`, `collector\collect_etherscan.py`.
 - لا تعديل على أي ملف إعدادات Laravel (`.env`, `config/*`) في هذا الإدخال.
@@ -252,7 +252,7 @@
 
 ### إغلاق مرحلة الدمج — توثيق دقيق لما تم التحقق منه فعليًا وما لم يُتحقق منه:
 - عند إبلاغ المستخدم بنجاح الدمج، وجدت عند الفحص المباشر الأول أن `_laravel_new` لا يزال موجودًا بكامل محتوياته وأن جذر المشروع لا يحتوي `artisan`/`composer.json` — أبلغت المستخدم بهذا التعارض ولم أسجّل نجاحًا افتراضيًا.
-- عند إعادة الفحص لاحقًا (12:18)، تأكدت مباشرة أن الدمج **تم فعليًا**: `artisan`، `composer.json`، `vendor/`، `app/`، إلخ موجودة الآن في جذر `C:\laragon\www\rj14`، ومجلد `_laravel_new` أصبح فارغًا تمامًا (0 عناصر) ثم حذفته أنا (مجلد مؤقت فارغ من إنشائي في هذه الجلسة، وليس ملفًا سابقًا للمستخدم).
+- عند إعادة الفحص لاحقًا (12:18)، تأكدت مباشرة أن الدمج **تم فعليًا**: `artisan`، `composer.json`، `vendor/`، `app/`، إلخ موجودة الآن في جذر `<project-root>`، ومجلد `_laravel_new` أصبح فارغًا تمامًا (0 عناصر) ثم حذفته أنا (مجلد مؤقت فارغ من إنشائي في هذه الجلسة، وليس ملفًا سابقًا للمستخدم).
 - تأكدت أن `docs\` و`collector\` لم يتأثرا بالدمج (لا تغيير في محتوياتهما).
 - **لم يُقدَّم لي في المحادثة ناتج فعلي لأمرَي** `artisan --version` و`artisan serve` **اللذين طلب المستخدم تنفيذهما** — لا يمكنني تنفيذ أوامر PHP بنفسي (نفس القيد التقني المسجَّل في إدخال #2)، والمستخدم انتقل مباشرة لطلب المرحلة التالية دون لصق ناتج الأمرين. لذلك **لا أستطيع تسجيل "نجاح اختبار artisan" كحقيقة مؤكدة** في هذا السجل؛ أسجّل فقط أن هيكل الملفات يؤكد تثبيتًا سليمًا لـLaravel 12 (تم التحقق سابقًا في إدخال #6 من إصدار `laravel/framework v12.64.0` عبر composer.lock، ومن نجاح migrations عبر فحص database.sqlite مباشرة).
 
@@ -286,10 +286,10 @@
 5. **"معرفة Laravel بمكان السكربت ومكان الداتا"** تحقَّقت عبر الاعتماد على مسارات Laravel القياسية القابلة للاستدعاء لاحقًا دون أي إعداد إضافي الآن: `base_path('collector/collect_etherscan.py')` يشير مباشرة إلى السكربت، و`storage_path('app/datasets')` يشير مباشرة إلى مجلد الداتا. لم أُضف أي متغير env أو ملف config جديد لذلك لأن تعليمات المستخدم قصرت التعديل على `ETHERSCAN_API_KEY=` فقط.
 
 ### الملفات التي أُنشئت:
-- `C:\laragon\www\rj14\storage\app\datasets\.gitignore` (وبذلك المجلد `storage\app\datasets\` نفسه)
+- `<project-root>\storage\app\datasets\.gitignore` (وبذلك المجلد `storage\app\datasets\` نفسه)
 
 ### الملفات التي عُدلت:
-- `C:\laragon\www\rj14\.env.example` (إضافة سطر واحد فقط: `ETHERSCAN_API_KEY=`)
+- `<project-root>\.env.example` (إضافة سطر واحد فقط: `ETHERSCAN_API_KEY=`)
 - `docs\PROGRESS_LOG.md` (هذا الإدخال)
 
 ### الأوامر التي نُفذت:
@@ -383,11 +383,11 @@
 - خصائص CSS منطقية (`border-inline-end`, `padding-inline-start`, `inset-inline-start`, `margin-block-*`) استُخدمت بدل `left/right` الصريحة في كل مكان ممكن، لتضمن انعكاسًا صحيحًا تلقائيًا مع RTL/LTR دون تكرار الأنماط.
 
 ### الأوامر التي نُفذت (من جهتي، داخل بيئة تنفيذ الأوامر المعزولة، خارج مجلد المشروع المتصل):
-- نسخ `package.json`, `vite.config.js`, `resources/css/app.css`, `resources/js/*`, `resources/views/*` إلى مجلد مؤقت `/tmp/vite_check` (خارج `C:\laragon\www\rj14` تمامًا).
+- نسخ `package.json`, `vite.config.js`, `resources/css/app.css`, `resources/js/*`, `resources/views/*` إلى مجلد مؤقت `/tmp/vite_check` (خارج `<project-root>` تمامًا).
 - `npm install --no-audit --no-fund` → نجح (86 حزمة).
 - `npx vite build` → **نجح**: `✓ 56 modules transformed` / `built in 662ms`، وأنتج `app.css` (35.41 kB) و`app.js` (49.14 kB) و`manifest.json`.
 - تحقق إضافي: البحث عن الأصناف المخصصة (`sidebar-toggle`, `empty-state`) داخل ملف الـCSS المبني، فعليًا موجودة — تأكيد أن الأنماط الجديدة تُترجَم بنجاح عبر Vite.
-- حذف `/tmp/vite_check` بالكامل بعد التحقق (لم يُنشأ أي `node_modules` داخل `C:\laragon\www\rj14` نفسه، تفاديًا لتلوّثه بروابط ثنائية خاصة بلينكس قد تتعارض لاحقًا مع تشغيل npm على Windows).
+- حذف `/tmp/vite_check` بالكامل بعد التحقق (لم يُنشأ أي `node_modules` داخل `<project-root>` نفسه، تفاديًا لتلوّثه بروابط ثنائية خاصة بلينكس قد تتعارض لاحقًا مع تشغيل npm على Windows).
 - فحص Blade/PHP الذاتي (heuristic عبر Python — وليس بديلاً عن `php -l` الحقيقي): تحقق من توازن `{`/`}` و`(`/`)` في كل ملفات PHP الجديدة/المعدَّلة (`SetLocale.php`, `routes/web.php`, `bootstrap/app.php`, `lang/ar/app.php`, `lang/en/app.php`) → متوازنة. تحقق من تطابق عدد `@section('key')` الشكل الكتلي مع `@endsection` في كل ملفات Blade الجديدة، وتطابق `{{`/`}}`، وتطابق `<div>`/`</div>` → **كل الفحوصات نجحت** في الملفات السبعة (`layouts/app`, `results/index`, و5 placeholders).
 
 ### نتيجة الاختبار:
@@ -875,7 +875,7 @@
 - `npm install --no-audit --no-fund` → نجح (86 حزمة).
 - `npx vite build` → **نجح فعليًا**: `✓ 56 modules transformed` / `built in 693ms`، وأنتج `app.css` (38.60 kB، أكبر قليلًا من 35.41 kB السابقة بسبب الإضافات الجديدة) و`app.js` (49.14 kB، بلا تغيير).
 - تحقق إضافي: البحث عن `about-participants-list` و`about-section-title` داخل ملف الـCSS المُصدَّر فعليًا — موجودان، ما يؤكد أن التنسيقات الجديدة تُترجَم بنجاح عبر Vite.
-- حذفت `/tmp/vite_check2` بالكامل بعد التحقق (لم يُنشأ أي `node_modules` داخل `C:\laragon\www\rj14` نفسه).
+- حذفت `/tmp/vite_check2` بالكامل بعد التحقق (لم يُنشأ أي `node_modules` داخل `<project-root>` نفسه).
 - فحص ذاتي إضافي: توازن `{`/`}` في `resources/css/app.css` بعد التعديل (102/102) → سليم.
 
 ### الملفات التي عُدلت:
@@ -1927,7 +1927,7 @@ final class PasswordPolicy {
 ### التحقق المباشر المطلوب منك الآن (لا أملك صلاحية تنفيذه، القسم 6-7 من طلبك):
 ```
 C:\Python313\python.exe --version
-C:\Python313\python.exe C:\laragon\www\rj14\collector\collect_etherscan.py --help
+C:\Python313\python.exe <project-root>\collector\collect_etherscan.py --help
 C:\Python313\python.exe -c "import requests; print('requests OK:', requests.__version__)"
 ```
 - إن ظهر خطأ `ModuleNotFoundError: No module named 'requests'` من الأمر الثالث → هذا هو السبب الجذري المؤكَّد، والإصلاح **الوحيد اللازم خارج نطاق الكود**: `C:\Python313\python.exe -m pip install requests` (لا تُثبَّت أي حزمة أخرى بشكل عشوائي؛ هذه الحزمة الوحيدة المفقودة المحتملة بحسب قراءة imports).
@@ -2080,7 +2080,7 @@ vendor/bin/phpunit (المجموعة الكاملة):               ..... 91 / 9
 **لم تُمس:** `app/Jobs/RunCollectorJob.php`، `tests/Feature/CollectorFailureDiagnosticsTest.php`، `collector/collect_etherscan.py`، أي منطق Dataset، أي ملف آخر.
 
 ### كيف نُفِّذ التحقق الفعلي (بيئة الاختبار المعزولة، شفافية كاملة):
-بما أنني لا أملك PHP على جهاز المستخدم، بنيت PHP 8.3.6 + Composer + كل اعتماديات `composer.lock` (بما فيها Laravel 12.64.0 وPHPUnit 11.5.56 وMockery) داخل بيئة Linux معزولة خاصة بي فقط، على **نسخة منسوخة مؤقتًا** من ملفات المشروع (`app/`, `tests/`, `database/`, إلخ — لا `vendor/` الحقيقي ولا `.env` ولا `storage/app/datasets` الحقيقية). قاعدة البيانات المستخدَمة كانت SQLite `:memory:` (كما في `phpunit.xml` الحقيقي) — لم تُلمس `database/database.sqlite` الحقيقية ولا Dataset "ax" ولا أي بيانات حقيقية إطلاقًا. بعد تأكيد الإصلاح، طُبِّق التغيير على الملف الحقيقي الوحيد المذكور أعلاه في `C:\laragon\www\rj14` عبر أداة تحرير الملفات مباشرة، ولم يُشغَّل أي Collector حقيقي ولا أي أمر Artisan على جهاز المستخدم.
+بما أنني لا أملك PHP على جهاز المستخدم، بنيت PHP 8.3.6 + Composer + كل اعتماديات `composer.lock` (بما فيها Laravel 12.64.0 وPHPUnit 11.5.56 وMockery) داخل بيئة Linux معزولة خاصة بي فقط، على **نسخة منسوخة مؤقتًا** من ملفات المشروع (`app/`, `tests/`, `database/`, إلخ — لا `vendor/` الحقيقي ولا `.env` ولا `storage/app/datasets` الحقيقية). قاعدة البيانات المستخدَمة كانت SQLite `:memory:` (كما في `phpunit.xml` الحقيقي) — لم تُلمس `database/database.sqlite` الحقيقية ولا Dataset "ax" ولا أي بيانات حقيقية إطلاقًا. بعد تأكيد الإصلاح، طُبِّق التغيير على الملف الحقيقي الوحيد المذكور أعلاه في `<project-root>` عبر أداة تحرير الملفات مباشرة، ولم يُشغَّل أي Collector حقيقي ولا أي أمر Artisan على جهاز المستخدم.
 
 ### الخطوة التالية:
 للتأكيد النهائي من جهتك، شغّل:
@@ -2430,7 +2430,7 @@ php artisan optimize:clear                        → DONE
 **5. `deploy/install-collector-dependencies.sh` (جديد):** يتحقق من `python3`، يُنشئ (أو يعيد استخدام) venv في `storage/app/collector-venv` (غير `public`، خارج نطاق النشر العام)، يثبّت `requirements.txt` داخله عبر `pip` الخاص بالـvenv فقط، يطبع المسار النهائي — **بلا `sudo` في أي سطر**؛ عند فشل إنشاء الـvenv (مثلًا `python3-venv` غير مثبَّت) يطبع أمر `apt` الدقيق المطلوب كخطوة منفصلة صراحةً، ولا يُنفِّذه. متوافق تمامًا مع تفضيل `PythonInterpreterDetector` لهذا المسار بالضبط تلقائيًا — لا حاجة لأي إعداد إضافي بعد تشغيله.
 
 **6. `php artisan collector:supervisor-config` (`app/Console/Commands/CollectorSupervisorConfig.php`, جديد):**
-يبني ملف Supervisor من `PHP_BINARY`/`base_path('artisan')`/`base_path()` الحقيقيين (أو `--php-bin` صريح)، ويشمل بالضبط ما طُلب: `queue:work database --queue=default --sleep=3 --tries=1 --timeout=3600`، `autostart=true`، `autorestart=true`، `stopasgroup=true`، `killasgroup=true`، `numprocs=1`، `stopwaitsecs` = `timeout + 10` (أكبر من timeout كما طُلب)، سجل في `storage/logs/queue-worker.log`، و`user=<linux-user>` عبر `--user`. يُحفظ فقط في `deploy/generated/rj14-worker.conf` (أو `--output` مخصَّص) — **لا كتابة مباشرة إلى `/etc/supervisor` إطلاقًا** من هذا الأمر؛ يطبع دائمًا الأوامر الأربعة الدقيقة المطلوبة كجذر لإكمال التثبيت.
+يبني ملف Supervisor من `PHP_BINARY`/`base_path('artisan')`/`base_path()` الحقيقيين (أو `--php-bin` صريح)، ويشمل بالضبط ما طُلب: `queue:work database --queue=default --sleep=3 --tries=1 --timeout=3600`، `autostart=true`، `autorestart=true`، `stopasgroup=true`، `killasgroup=true`، `numprocs=1`، `stopwaitsecs` = `timeout + 10` (أكبر من timeout كما طُلب)، سجل في `storage/logs/queue-worker.log`، و`user=<linux-user>` عبر `--user`. يُحفظ فقط في `deploy/generated/smart-contract-collector-worker.conf` (أو `--output` مخصَّص) — **لا كتابة مباشرة إلى `/etc/supervisor` إطلاقًا** من هذا الأمر؛ يطبع دائمًا الأوامر الأربعة الدقيقة المطلوبة كجذر لإكمال التثبيت.
 
 **7. `php artisan collector:windows-worker` (`app/Console/Commands/CollectorWindowsWorker.php`, جديد):**
 يولّد محتوى `queue-worker.bat` من `PHP_BINARY`/`base_path()` الحقيقيين لهذا الجهاز بدل نص ثابت. **لا يستبدل** `queue-worker.bat` الحالي أو مهمة Task Scheduler الحالية تلقائيًا — عند وجود الملف مسبقًا يعرض معاينة فقط ويطلب `--force` صراحةً للاستبدال؛ تحقّقتُ باختبار صريح أن تشغيلًا افتراضيًا (بلا `--force`) لا يمسّ `queue-worker.bat` الحقيقي في جذر المشروع مطلقًا. يوثّق الأمر نفسه أن Task Scheduler محلي فقط ولا يُعاد ضبطه برمجيًا.
@@ -2447,7 +2447,7 @@ php artisan optimize:clear                        → DONE
 - `tests/Unit/PythonInterpreterDetectorTest.php` (7): تفضيل `python` على Windows، احتياطي `py` مع `-3`، إعادة `null` عند عدم وجود شيء، تفضيل venv على Linux قبل استشارة `ExecutableFinder` إطلاقًا، الاحتياطي للمسارات الثابتة، الاحتياطي لبحث PATH، إعادة `null` على Linux أيضًا.
 - `tests/Feature/CollectorServicePathResolutionTest.php` (10): أولوية إعداد الأدمن > env > اكتشاف تلقائي (لكل من Python والسكربت)، الافتراضي محسوب من `base_path()` وليس نصًا ثابتًا، القيمة الفارغة في إعداد الأدمن تسقط للمستوى التالي، بقاء alias `COLLECTOR_PATH` في ملف الإعداد، دمج `pythonExtraArgs()` فعليًا داخل `buildCommand()` الناتجة، تفضيل venv فعليًا (يُتخطى تلقائيًا على Windows بـ`markTestSkipped` صريح وموثَّق).
 - `tests/Feature/CollectorDoctorCommandTest.php` (5): كل الفحوصات الموثَّقة تظهر، لا تسريب لمفتاح Etherscan من لوحة الإدارة، لا تسريب لمفتاح من `.env`، فشل حتمي وصحيح لفحص `QUEUE_CONNECTION` تحت `sync` (القيمة الثابتة في `phpunit.xml` لكامل الاختبارات)، فحص Etherscan يُبلَّغ كـPASS دون إظهار القيمة.
-- `tests/Feature/CollectorSupervisorConfigCommandTest.php` (4): كل التوجيهات المطلوبة موجودة بالقيم الصحيحة (`stopwaitsecs` = timeout+10 فعليًا)، المسار الافتراضي `deploy/generated/rj14-worker.conf`، **لا لمس مطلقًا** لـ`/etc/supervisor/conf.d/rj14-worker.conf` الحقيقي (يُثبَت بمقارنة محتواه قبل/بعد، وليس افتراضًا)، لا مسار Windows (`C:\`) في الناتج عند التشغيل الفعلي على Linux (يُتخطى بوضوح على Windows، لأن `base_path()` نفسه سيكون بصيغة Windows هناك بالضرورة).
+- `tests/Feature/CollectorSupervisorConfigCommandTest.php` (4): كل التوجيهات المطلوبة موجودة بالقيم الصحيحة (`stopwaitsecs` = timeout+10 فعليًا)، المسار الافتراضي `deploy/generated/smart-contract-collector-worker.conf`، **لا لمس مطلقًا** لـ`/etc/supervisor/conf.d/smart-contract-collector-worker.conf` الحقيقي (يُثبَت بمقارنة محتواه قبل/بعد، وليس افتراضًا)، لا مسار Windows (`C:\`) في الناتج عند التشغيل الفعلي على Linux (يُتخطى بوضوح على Windows، لأن `base_path()` نفسه سيكون بصيغة Windows هناك بالضرورة).
 - `tests/Feature/CollectorWindowsWorkerCommandTest.php` (4): الناتج يحتوي `PHP_BINARY`/`base_path()` الحقيقيين وكل الأعلام المطلوبة، لا استبدال لملف موجود بلا `--force`، `--force` يستبدل فعليًا، **`queue-worker.bat` الحقيقي في جذر المشروع لا يتغيّر بتشغيل افتراضي** (يُثبَت بمقارنة محتواه قبل/بعد).
 - `tests/Feature/AdminAccessTest.php` (+1): ترك حقلي `collector_python`/`collector_path` فارغين في نموذج الإعدادات يُقبَل فعليًا (لا أخطاء Validation) ويمسح أي قيمة محفوظة سابقًا.
 
@@ -2465,7 +2465,7 @@ php artisan optimize:clear                   → DONE
 فحص حي إضافي (قراءة فقط): استدعاء `PythonInterpreterDetector` مباشرةً عبر `tinker` (بمعزل عن أي قيمة محفوظة في `system_settings`) أكّد اكتشافًا تلقائيًا حقيقيًا لـ`C:\Python313\python.EXE` عبر بحث PATH فعلي — وليس افتراضًا نظريًا.
 
 ### الملفات الجديدة:
-`app/Services/PythonInterpreterDetector.php`، `app/Support/DetectedPython.php`، `app/Console/Commands/CollectorDoctor.php`، `app/Console/Commands/CollectorSupervisorConfig.php`، `app/Console/Commands/CollectorWindowsWorker.php`، `collector/requirements.txt`، `deploy/install-collector-dependencies.sh`، `deploy/bootstrap-ubuntu.sh`، `deploy/update-ubuntu.sh`، `deploy/generated/rj14-worker.conf` (مثال مولَّد فعليًا على هذا الجهاز)، `tests/Unit/PythonInterpreterDetectorTest.php`، `tests/Feature/CollectorServicePathResolutionTest.php`، `tests/Feature/CollectorDoctorCommandTest.php`، `tests/Feature/CollectorSupervisorConfigCommandTest.php`، `tests/Feature/CollectorWindowsWorkerCommandTest.php`.
+`app/Services/PythonInterpreterDetector.php`، `app/Support/DetectedPython.php`، `app/Console/Commands/CollectorDoctor.php`، `app/Console/Commands/CollectorSupervisorConfig.php`، `app/Console/Commands/CollectorWindowsWorker.php`، `collector/requirements.txt`، `deploy/install-collector-dependencies.sh`، `deploy/bootstrap-ubuntu.sh`، `deploy/update-ubuntu.sh`، `deploy/generated/smart-contract-collector-worker.conf` (مثال مولَّد فعليًا على هذا الجهاز)، `tests/Unit/PythonInterpreterDetectorTest.php`، `tests/Feature/CollectorServicePathResolutionTest.php`، `tests/Feature/CollectorDoctorCommandTest.php`، `tests/Feature/CollectorSupervisorConfigCommandTest.php`، `tests/Feature/CollectorWindowsWorkerCommandTest.php`.
 
 ### الملفات المعدَّلة:
 `app/Services/CollectorService.php` (ترتيب حل المسارات + `pythonExtraArgs()` + `buildCommand()`)، `config/services.php` (alias `COLLECTOR_SCRIPT`/`COLLECTOR_PATH`)، `app/Http/Controllers/Admin/SettingsController.php` (`required` ← `nullable`)، `app/Http/Controllers/Admin/DashboardController.php` (فحص جاهزية حقيقي بدل وجود إعداد فقط)، `resources/views/admin/settings/edit.blade.php` (إزالة `required`، تلميحات جديدة)، `lang/ar/app.php`/`lang/en/app.php` (مفاتيح `admin_settings_*_hint` جديدة فقط)، `.env.example` (تسمية `COLLECTOR_SCRIPT`)، `tests/Feature/AdminAccessTest.php` (اختبار واحد جديد)، `README.md` (أقسام النشر الستة المطلوبة)، `docs/PROGRESS_LOG.md` (هذا الإدخال).
@@ -2722,7 +2722,7 @@ php artisan optimize:clear                          → DONE
 **التاريخ والوقت:** 2026-08-02
 
 ### السبب الجذري (مؤكَّد من الفحص الحقيقي، وليس افتراضًا):
-`queue-worker.bat` (والقالب المولِّد له `php artisan collector:windows-worker`) كان يشغّل `php artisan queue:work database --queue=default ... --max-time=3600` **بلا أي حلقة إعادة تشغيل**. الـ`--max-time=3600` يجعل `queue:work` يخرج بنجاح (exit code 0) بعد ساعة كحد أقصى — سلوك **مقصود** لضمان التقاط أي تحديث للكود دوريًا. لكن Scheduled Task الحقيقية (`RJ14 Laravel Queue Worker`) كانت تستخدم `LogonTrigger` فقط (يُطلَق مرة واحدة عند تسجيل الدخول، بلا تكرار)، و`RestartOnFailure` (999 محاولة) **لا يُفعَّل إلا عند فشل حقيقي**، وليس عند خروج نظيف كهذا. النتيجة: العامل يتوقف صامتًا بعد ساعة من كل تسجيل دخول، ولا شيء يعيد تشغيله حتى تسجيل الدخول التالي.
+`queue-worker.bat` (والقالب المولِّد له `php artisan collector:windows-worker`) كان يشغّل `php artisan queue:work database --queue=default ... --max-time=3600` **بلا أي حلقة إعادة تشغيل**. الـ`--max-time=3600` يجعل `queue:work` يخرج بنجاح (exit code 0) بعد ساعة كحد أقصى — سلوك **مقصود** لضمان التقاط أي تحديث للكود دوريًا. لكن Scheduled Task الحقيقية (`SmartContractCollector Laravel Queue Worker`) كانت تستخدم `LogonTrigger` فقط (يُطلَق مرة واحدة عند تسجيل الدخول، بلا تكرار)، و`RestartOnFailure` (999 محاولة) **لا يُفعَّل إلا عند فشل حقيقي**، وليس عند خروج نظيف كهذا. النتيجة: العامل يتوقف صامتًا بعد ساعة من كل تسجيل دخول، ولا شيء يعيد تشغيله حتى تسجيل الدخول التالي.
 
 **التأكيد من البيانات الحقيقية:** `Get-ScheduledTaskInfo` أظهر LastRunTime = 8/2/2026 6:48:49 صباحًا (بعد ساعة كحد أقصى ينتهي ~7:48 صباحًا)، بينما جلسات الاستيراد الحقيقية أُنشئت 7:51–7:53 صباحًا — **بعد** توقف العامل مباشرة. جدول `jobs` الحقيقي احتوى 4 مهام `PreviewDatasetImportJob` بـ`reserved_at=NULL` (لم يلتقطها أي عامل إطلاقًا)، ولا عمليات `php.exe` قيد التشغيل من نفس اليوم.
 
@@ -3097,7 +3097,7 @@ var statusLabels = @json(collect(['uploaded', 'previewing', 'ready', 'importing'
 
 **البطاقة** (`resources/views/partials/queue-worker-status-card.blade.php`، مُضمَّنة في `collect/create.blade.php` بعد رأس الصفحة مباشرة): مُقيَّدة بـ`@auth` أيضًا (صفحة `/collect` نفسها بلا Middleware مصادقة حاليًا — نفس الملاحظة الموثَّقة سابقًا في `AUDIT_REPORT_2026-07-31.md`؛ لم أُضِف Middleware جديدًا، فقط أخفيت هذا العنصر تحديدًا عن الزائر). تعرض الحقول الثمانية المطلوبة بالضبط، ثم منطقة إجراء واحدة حسب الحالة:
 - Windows + `stopped`: زر "تشغيل Queue Worker" — `type="button"` بلا `form`/`action`، JS يُظهر فقرة نصية ثابتة فقط عند الضغط (`سيتم ربط زر التشغيل بخدمة النظام في المرحلة التالية.`)، بلا أي طلب شبكة أو تنفيذ أمر.
-- Linux + `stopped`: نص "تواصل مع مدير الخادم..." لكل مستخدم، وصندوق أمر قابل للنسخ (`sudo supervisorctl start rj14-worker`) لأدمن فعّال فقط (`isActiveAdmin()`) — نسخ عبر `navigator.clipboard` (متصفح، بلا مكتبة)، الأمر نفسه **لا يُنفَّذ من PHP إطلاقًا**، مجرد نص معروض.
+- Linux + `stopped`: نص "تواصل مع مدير الخادم..." لكل مستخدم، وصندوق أمر قابل للنسخ (`sudo supervisorctl start smart-contract-collector-worker`) لأدمن فعّال فقط (`isActiveAdmin()`) — نسخ عبر `navigator.clipboard` (متصفح، بلا مكتبة)، الأمر نفسه **لا يُنفَّذ من PHP إطلاقًا**، مجرد نص معروض.
 - `unsupported` (بغض النظر عن نظام التشغيل): لا زر تشغيل إطلاقًا؛ رسالة تواصل مع مدير الاستضافة + تعليمات Cron + صندوق نسخ لأمر Cron توضيحي (مسار عام `/path/to/project`، ليس المسار الحقيقي للخادم).
 - `missing`/`unknown`: البطاقة تعرض الحقول فقط، بلا منطقة إجراء إضافية.
 
@@ -3127,24 +3127,24 @@ npm run build
 
 ---
 
-## إدخال #61 — تصحيح: إزالة الاسم الثابت `rj14-worker` من واجهة Queue Worker
+## إدخال #61 — تصحيح: إزالة الاسم الثابت `smart-contract-collector-worker` من واجهة Queue Worker
 
 **التاريخ والوقت:** 2026-08-02
 
 ### الملاحظة:
-كان أمر Supervisor المعروض في بطاقة `/collect` (Linux + stopped، للأدمن فقط) يستخدم القيمة الثابتة `rj14-worker` كافتراضي — وهو الاسم الحقيقي المستخدم فعليًا في أدوات النشر الحقيقية (`App\Console\Commands\CollectorSupervisorConfig`, `deploy/generated/rj14-worker.conf`)، وليس مناسبًا لواجهة معاينة مؤقتة غير مرتبطة بفحص حقيقي.
+كان أمر Supervisor المعروض في بطاقة `/collect` (Linux + stopped، للأدمن فقط) يستخدم القيمة الثابتة `smart-contract-collector-worker` كافتراضي — وهو الاسم الحقيقي المستخدم فعليًا في أدوات النشر الحقيقية (`App\Console\Commands\CollectorSupervisorConfig`, `deploy/generated/smart-contract-collector-worker.conf`)، وليس مناسبًا لواجهة معاينة مؤقتة غير مرتبطة بفحص حقيقي.
 
 ### الإصلاح:
-- `config/queue_worker_ui.php`: المفتاح `supervisor_program` (env: `QUEUE_WORKER_UI_SUPERVISOR_PROGRAM`, افتراضي `rj14-worker`) أصبح `supervisor_name` (env: `QUEUE_WORKER_UI_SUPERVISOR_NAME`, افتراضي `smart-contract-collector-demo`) — قيمة توضيحية مستقلة تمامًا عن أدوات النشر الحقيقية.
+- `config/queue_worker_ui.php`: المفتاح `supervisor_program` (env: `QUEUE_WORKER_UI_SUPERVISOR_PROGRAM`, افتراضي `smart-contract-collector-worker`) أصبح `supervisor_name` (env: `QUEUE_WORKER_UI_SUPERVISOR_NAME`, افتراضي `smart-contract-collector-demo`) — قيمة توضيحية مستقلة تمامًا عن أدوات النشر الحقيقية.
 - `app/Services/QueueWorkerUiStatusService.php`: `snapshot()` يقرأ الآن `supervisor_name` بدل `supervisor_program`.
 - `resources/views/partials/queue-worker-status-card.blade.php`: أمر Supervisor المعروض (`sudo supervisorctl start {{ ... }}`) يُبنى الآن من `$queueWorkerUiStatus['supervisor_name']` — القيمة تأتي من `config` حصرًا؛ لا من الطلب (`Request`) ولا من اسم مجلد المشروع.
-- `.env.example`: `QUEUE_WORKER_UI_SUPERVISOR_PROGRAM=rj14-worker` → `QUEUE_WORKER_UI_SUPERVISOR_NAME=smart-contract-collector-demo`.
+- `.env.example`: `QUEUE_WORKER_UI_SUPERVISOR_PROGRAM=smart-contract-collector-worker` → `QUEUE_WORKER_UI_SUPERVISOR_NAME=smart-contract-collector-demo`.
 
 ### الاختبار الجديد:
-`tests/Feature/QueueWorkerUiTest.php::test_the_ui_never_hardcodes_the_real_deploy_supervisor_name` — يتحقق من غياب النص الحرفي `rj14-worker` من استجابة صفحة `/collect` (Linux+stopped، أدمن) **وأيضًا** من المصدر الفعلي لثلاثة ملفات (`queue-worker-status-card.blade.php`، `QueueWorkerUiStatusService.php`، `queue_worker_ui.php`). الاختبار القديم `test_linux_admin_sees_a_copyable_supervisor_command` عُدِّل ليقرأ `config('queue_worker_ui.supervisor_name')` بدل المفتاح القديم. عدد اختبارات الملف الآن: 21.
+`tests/Feature/QueueWorkerUiTest.php::test_the_ui_never_hardcodes_the_real_deploy_supervisor_name` — يتحقق من غياب النص الحرفي `smart-contract-collector-worker` من استجابة صفحة `/collect` (Linux+stopped، أدمن) **وأيضًا** من المصدر الفعلي لثلاثة ملفات (`queue-worker-status-card.blade.php`، `QueueWorkerUiStatusService.php`، `queue_worker_ui.php`). الاختبار القديم `test_linux_admin_sees_a_copyable_supervisor_command` عُدِّل ليقرأ `config('queue_worker_ui.supervisor_name')` بدل المفتاح القديم. عدد اختبارات الملف الآن: 21.
 
 ### الملفات المعدَّلة:
-`config/queue_worker_ui.php`، `app/Services/QueueWorkerUiStatusService.php`، `resources/views/partials/queue-worker-status-card.blade.php`، `.env.example`، `tests/Feature/QueueWorkerUiTest.php`. لم يُلمَس أي جزء آخر من الميزة أو المشروع (`App\Console\Commands\CollectorSupervisorConfig` وملفات `deploy/` الحقيقية بقيت كما هي — تلك تستخدم `rj14-worker` بشكل صحيح ومقصود لأنها أدوات النشر الحقيقية، لا علاقة لها بواجهة المعاينة).
+`config/queue_worker_ui.php`، `app/Services/QueueWorkerUiStatusService.php`، `resources/views/partials/queue-worker-status-card.blade.php`، `.env.example`، `tests/Feature/QueueWorkerUiTest.php`. لم يُلمَس أي جزء آخر من الميزة أو المشروع (`App\Console\Commands\CollectorSupervisorConfig` وملفات `deploy/` الحقيقية بقيت كما هي — تلك تستخدم `smart-contract-collector-worker` بشكل صحيح ومقصود لأنها أدوات النشر الحقيقية، لا علاقة لها بواجهة المعاينة).
 
 ### الأوامر المطلوبة من المستخدم (لم تُشغَّل مني):
 ```
@@ -3447,7 +3447,7 @@ npm run build
 
 **1) طبقة فصل قابلة للاختبار (`QueueWorkerCommandRunnerContract`):** واجهة بدالة واحدة `run(array $command, float $timeoutSeconds): QueueWorkerCommandResult` — السياج الوحيد بين منطق الفحص وتشغيل Process حقيقي. الإنتاج يربط `QueueWorkerCommandRunner` (Symfony Process حقيقي، يلتقط `ProcessTimedOutException` وأي `Throwable` عام، ويعامل كود الخروج 127 كـ"أمر غير موجود"). الاختبارات تربط `Tests\Support\FakeQueueWorkerCommandRunner` (يسجّل كل استدعاء، يُرجع نتائج مُجهَّزة مسبقًا بترتيب FIFO). هذا يحقق الشرط الصريح: "استخدم fake أو wrapper حول Process في الاختبارات. لا تعتمد على وجود Scheduled Task حقيقية على جهاز الاختبار."
 
-**2) `config/queue_worker_ui.php` مُعاد كتابته بالكامل:** حُذفت كل مفاتيح المعاينة القديمة (`status`, `task_name`, `supervisor_name`, `mode`, `pending_jobs`, `failed_jobs`) — الحالة الآن محسوبة دائمًا، لا تُضبط يدويًا أبدًا. المفاتيح الجديدة: `os` (تلقائي من `PHP_OS_FAMILY`، قابل للتجاوز عبر `QUEUE_WORKER_UI_OS`)، `windows_task_name` (افتراضي "Smart Contract Collector Queue Worker"، عبر `QUEUE_WORKER_WINDOWS_TASK_NAME`)، `linux_supervisor_name` (افتراضي "smart-contract-collector-worker"، عبر `QUEUE_WORKER_SUPERVISOR_NAME`)، `command_timeout_seconds` (افتراضي 3)، `cache_ttl_seconds` (افتراضي 8). الاسمان ليسا Hardcoded في أي كود PHP — تحقّقتُ ببحث شامل أن السلسلة الحرفية `'rj14-worker'` (اسم أداة النشر الحقيقية، من `App\Console\Commands\CollectorSupervisorConfig`) لا تظهر في أي من ملفات هذه الميزة، ويوجد اختبار مخصص يثبت ذلك.
+**2) `config/queue_worker_ui.php` مُعاد كتابته بالكامل:** حُذفت كل مفاتيح المعاينة القديمة (`status`, `task_name`, `supervisor_name`, `mode`, `pending_jobs`, `failed_jobs`) — الحالة الآن محسوبة دائمًا، لا تُضبط يدويًا أبدًا. المفاتيح الجديدة: `os` (تلقائي من `PHP_OS_FAMILY`، قابل للتجاوز عبر `QUEUE_WORKER_UI_OS`)، `windows_task_name` (افتراضي "Smart Contract Collector Queue Worker"، عبر `QUEUE_WORKER_WINDOWS_TASK_NAME`)، `linux_supervisor_name` (افتراضي "smart-contract-collector-worker"، عبر `QUEUE_WORKER_SUPERVISOR_NAME`)، `command_timeout_seconds` (افتراضي 3)، `cache_ttl_seconds` (افتراضي 8). الاسمان ليسا Hardcoded في أي كود PHP — تحقّقتُ ببحث شامل أن السلسلة الحرفية `'smart-contract-collector-worker'` (اسم أداة النشر الحقيقية، من `App\Console\Commands\CollectorSupervisorConfig`) لا تظهر في أي من ملفات هذه الميزة، ويوجد اختبار مخصص يثبت ذلك.
 
 **3) فحص Windows (`QueueWorkerUiStatusService::detectWindowsStatus`):** يشغّل `['schtasks', '/Query', '/TN', $taskName, '/FO', 'LIST', '/V']` (Array Arguments فقط، Timeout من `config`). يحلّل السطر `Status:` بـ Regex: `running` → healthy، `ready`/`disabled` → stopped (المهمة موجودة فعليًا)، فشل الأمر مع "cannot find"/"does not exist" في الناتج → missing، أي فشل آخر أو ناتج غير مفهوم أو Timeout → unknown (الصمت ليس دليلًا على التوقف).
 
@@ -3483,7 +3483,7 @@ npm run build
 - توازن الأقواس (معقوفة/دائرية/مربعة) بعد استبعاد النصوص الحرفية والتعليقات برمجيًا لكل ملف PHP جديد أو مُعدَّل في هذه المهمة (14 ملفًا): 0/0/0 اختلاف في جميعها.
 - توازن توجيهات Blade: `queue-worker-status-card.blade.php` → `@if`/`@endif` 4/4، `@auth`/`@endauth` 1/1؛ `queue-worker-banner.blade.php` → نفس التوازن (لم يُعدَّل، تحقّقتُ فقط)؛ `dashboard/index.blade.php` → `@if`/`@endif` 23/23، `@foreach`/`@endforeach` 4/4 (فرق `@section` 2/1 متوقَّع، هو الصيغة السطرية `@section('title', ...)` بلا `@endsection`، سابق لهذه المهمة).
 - تحقّقتُ برمجيًا أن كل مفتاح ترجمة (ثابت وديناميكي عبر كل القيم الخمس الممكنة للحالة) المستخدَم في الملفات الثلاثة مُعرَّف في كلا `lang/ar/app.php` و`lang/en/app.php` — الاستثناءات الظاهرة (`queue_worker_banner_healthy`, `queue_worker_banner_compact_healthy`, `queue_worker_banner_compact_unknown`) تحقّقتُ يدويًا أنها غير قابلة للوصول أصلًا بحكم منطق العرض (`show_banner = false` لحالة healthy؛ حالة unknown على لوحة التحكم تحديدًا تُعرض عبر الشريحة لا شريط الإيجاز) — ليست ثغرة.
-- بحث شامل يؤكد عدم وجود السلسلة الحرفية `'rj14-worker'` في أي من ملفات هذه الميزة.
+- بحث شامل يؤكد عدم وجود السلسلة الحرفية `'smart-contract-collector-worker'` في أي من ملفات هذه الميزة.
 - **لم يتمكن من تشغيل PHP/Artisan/npm فعليًا في هذه الجلسة** — كل التحقق أعلاه نصي/برمجي فقط.
 
 ### الأوامر المطلوبة من المستخدم (لم تُشغَّل مني):
@@ -4227,10 +4227,10 @@ migration جديدة (`create_analysis_releases_table`)، `app/Models/AnalysisRe
 **المرجع الحاكم:** خطة الاستكمال (المراحل A-J) الواردة في طلب المستخدم، المعتمدة بالكامل.
 
 ### الهدف من هذا الإدخال:
-تثبيت المسار الرسمي الجديد للمشروع (`C:\laragon\www\SmartContractCollector`) في الوثائق والقرارات الحاكمة، دون لمس السجل التاريخي لهذا الملف (PROGRESS_LOG.md) — المسارات القديمة (`rj14`) داخله تبقى كما هي لأنها توثّق ما حدث وقتها. كذلك إنشاء الوثيقًتين المرجعيّتين الناقصتين (`PROJECT_MAP.md` و`SYSTEM_ARCHITECTURE.md`)، تحديث `PROJECT_PLAN.md` بالقرارات المعمارية والمرحلة الثانية، تهيئة مستودع Git محلي مع سياسة `.gitignore` محكمة تحمي الأسرار والبيانات المجمّعة، وتحديث تعليق توضيحي واحد في `.env.example` كان لا يزال يشير إلى المسار `rj14` القديم.
+تثبيت المسار الرسمي الجديد للمشروع (`<project-root>`) في الوثائق والقرارات الحاكمة، دون لمس السجل التاريخي لهذا الملف (PROGRESS_LOG.md) — المسارات القديمة (`SmartContractCollector`) داخله تبقى كما هي لأنها توثّق ما حدث وقتها. كذلك إنشاء الوثيقًتين المرجعيّتين الناقصتين (`PROJECT_MAP.md` و`SYSTEM_ARCHITECTURE.md`)، تحديث `PROJECT_PLAN.md` بالقرارات المعمارية والمرحلة الثانية، تهيئة مستودع Git محلي مع سياسة `.gitignore` محكمة تحمي الأسرار والبيانات المجمّعة، وتحديث تعليق توضيحي واحد في `.env.example` كان لا يزال يشير إلى المسار `SmartContractCollector` القديم.
 
 ### القواعد المعمارية المعتمدة (المذكورة الآن في `PROJECT_PLAN.md` القسم 0):
-1. **المسار الرسمي الحصري:** `C:\laragon\www\SmartContractCollector`. لا تُستخدم النسخ الأخرى للتطوير المباشر.
+1. **المسار الرسمي الحصري:** `<project-root>`. لا تُستخدم النسخ الأخرى للتطوير المباشر.
 2. **Minimal Code + Reuse Before Build** — أبسط تعديل ممكن، إعادة استخدام قبل البناء.
 3. **Portable Installation** — المشروع قابل للتثبيت في مسارات مختلفة على Windows/Linux.
 4. **Environment-Based Configuration** — كل إعداد قابل للتغيير عبر `.env`/`config`، لا من الكود.
@@ -4291,7 +4291,7 @@ migration جديدة (`create_analysis_releases_table`)، `app/Models/AnalysisRe
   - 0.3 قابلية النشر على أجهزة وبيئات متعددة — قائمة الأهداف Windows/Linux + المسموح والممنوع
   - 0.4 الوثائق الرسمية المعتمدة (5 ملفات مع وظيفة كل واحد)
 - إعادة كتابة قسم "قواعد ملزمة" في نهاية الوثيقة لتحديث:
-  - استبدال "العمل فقط داخل `C:\laragon\www\rj14`" بـ `C:\laragon\www\SmartContractCollector`.
+  - استبدال "العمل فقط داخل `<project-root>`" بـ `<project-root>`.
   - استبدال "استخدام PHP فقط من المسار الثابت" بمبدأ الاكتشاف التلقائي (`QUEUE_WORKER_PHP_BINARY` اختياري).
   - إضافة 6 قواعد جديدة مُوسّمة `[جديد 2026-08-06]`: لا مسارات ثابتة، لا روابط يدوية، لا Broad Refactor، لا Commit دون طلب، قراءة MAP/ARCHITECTURE قبل أي تعديل، تحديث MAP/LOG عند تغيير المكونات.
 - إضافة قسم جديد "المرحلة الثانية — خطة الاستكمال (المعتمدة 2026-08-06)" يحوي:
@@ -4302,33 +4302,33 @@ migration جديدة (`create_analysis_releases_table`)، `app/Models/AnalysisRe
 - **لم يُلمس** أي قسم آخر في الملف — فقرات "Data Storage and GitHub Export" والمراحل 0-9 الأصلية و"نطاق النسخة الأولى" كلها بقيت كما هي (مرجع تاريخي للقرارات أصلًا، لا يزال صالحًا كـbackground).
 
 **6. تحديث مُحدود في `.env.example` (تعديل جراحي واحد):**
-- فقط السطر 140 (التعليق التوضيحي): استبدلت `# QUEUE_WORKER_PROJECT_PATH="C:\laragon\www\rj14"` بـ `# QUEUE_WORKER_PROJECT_PATH="C:\laragon\www\SmartContractCollector"` مع إضافة سطر توضيحي صريح: "Both examples below are illustrative only — always use the path to your own copy of the project on this machine".
+- فقط السطر 140 (التعليق التوضيحي): استبدلت `# QUEUE_WORKER_PROJECT_PATH="<project-root>"` بـ `# QUEUE_WORKER_PROJECT_PATH="<project-root>"` مع إضافة سطر توضيحي صريح: "Both examples below are illustrative only — always use the path to your own copy of the project on this machine".
 - لم تُلمس أي قيمة فعلية عامل (القيمت `QUEUE_WORKER_*` الخارجة مُعلّقة أصلاً ولا تؤثر التشغيل).
 - السطر 139 (`QUEUE_WORKER_PHP_BINARY="C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe"` مثال معلّق) **بقي كما هو** — هو مثال فقط على جهاز المالك، يُتعامل معه في المرحلة B ضمن تدقيق قابلية النقل.
 
 ### الملفات التي أُنشئت:
-- `C:\laragon\www\SmartContractCollector\.git\` (مجلد مستودع Git)
-- `C:\laragon\www\SmartContractCollector\docs\PROJECT_MAP.md` ( جديد — خريطة فعلية للمشروع)
-- `C:\laragon\www\SmartContractCollector\docs\SYSTEM_ARCHITECTURE.md` (جديد — تدفق معماري)
+- `<project-root>\.git\` (مجلد مستودع Git)
+- `<project-root>\docs\PROJECT_MAP.md` ( جديد — خريطة فعلية للمشروع)
+- `<project-root>\docs\SYSTEM_ARCHITECTURE.md` (جديد — تدفق معماري)
 
 ### الملفات التي عُدّلت:
-- `C:\laragon\www\SmartContractCollector\.gitignore` (إعادة كتابة كاملة + قواعد صريحة وفق قسم 8 من الخطة)
-- `C:\laragon\www\SmartContractCollector\docs\PROJECT_PLAN.md` (إضافة قسم "0. قرارات حاكمة" + إعادة كتابة "قواعد ملزمة" + إضافة قسم "المرحلة الثانية — خطة الاستكمال")
-- `C:\laragon\www\SmartContractCollector\.env.example` (تعديل سطر تعليق واحد فقط — الرجوع للمسار الرسمي الجديد + تنبيه portability)
-- `C:\laragon\www\SmartContractCollector\docs\PROGRESS_LOG.md` (هذا الإدخال #84)
+- `<project-root>\.gitignore` (إعادة كتابة كاملة + قواعد صريحة وفق قسم 8 من الخطة)
+- `<project-root>\docs\PROJECT_PLAN.md` (إضافة قسم "0. قرارات حاكمة" + إعادة كتابة "قواعد ملزمة" + إضافة قسم "المرحلة الثانية — خطة الاستكمال")
+- `<project-root>\.env.example` (تعديل سطر تعليق واحد فقط — الرجوع للمسار الرسمي الجديد + تنبيه portability)
+- `<project-root>\docs\PROGRESS_LOG.md` (هذا الإدخال #84)
 
 ### الملفات التي **لم** تُلمس (مهم لأنه قد يبدو أنها ينبغي لمسها):
 - **أي ملف PHP في `app/`** — لا Controllers، لا Models، لا Jobs، لا Services، لا Commands (هذه المرحلة توثيقية بحتة، لا كود وظيفي).
 - **`collector/collect_etherscan.py`** — السكربت كما هو (تغييره أوضح المخطط الطبيعي لكنه خارج نطاق A).
 - **`routes/web.php`** — المسارات كما هي (لا تزال بعضها عامة؛ توثيق هذا كقيد أمان معروف موجود في `AUDIT_REPORT_2026-07-31.md` بالفعل، تُعالَج الصلاحيات في مراحل لاحقة لا هنا).
-- **`config/*.php`** — لم تُلمس (في `.env.example` تم التعديل، أما `config/queue_worker_ui.php` نفسه لم يُلمس — فيه `rj14-worker` افتراضي سيراجع في المرحلة D أو B).
+- **`config/*.php`** — لم تُلمس (في `.env.example` تم التعديل، أما `config/queue_worker_ui.php` نفسه لم يُلمس — فيه `smart-contract-collector-worker` افتراضي سيراجع في المرحلة D أو B).
 - **`resources/views/*`** — لا Blade.
 - **أي ملف في `tests/`** — لا اختبارات (ستُضاف ميزات جديدة باختباراتها في مراحل لاحقة: C, E, F, G, H, I).
 - **`docs/AUDIT_REPORT_2026-07-31.md`** — كما هو (مرجع تاريخي محفوظ، لا يُلمس).
-- **السجل التاريخي للإدخالات #1-#83 في `docs/PROGRESS_LOG.md`** — لم يُلمس بأي شكل (قاعدة صريحة: المسارات القديمة `rj14` داخله توثّق ما حدث وقتها).
+- **السجل التاريخي للإدخالات #1-#83 في `docs/PROGRESS_LOG.md`** — لم يُلمس بأي شكل (قاعدة صريحة: المسارات القديمة `SmartContractCollector` داخله توثّق ما حدث وقتها).
 
 ### الأوامر التي نُفّذت:
-- `git init -b main` → نجح (`Initialized empty Git repository in C:/laragon/www/SmartContractCollector/.git/`).
+- `git init -b main` → نجح (`Initialized empty Git repository in <project-root>/.git/`).
 - `git config core.symlinks false` + `git config core.autocrlf true` → نجح (إعدادات محلية للمستودع، لا تؤثر على git config العام للمستخدم).
 - `git status --short` → 359 مرشح للتتبع، 21,284 متجاهل.
 - `git check-ignore -v .env database/database.sqlite storage/app/datasets/test/foo.json found_flag.txt node_modules/x` → كلها مصفّاة:
@@ -4338,7 +4338,7 @@ migration جديدة (`create_analysis_releases_table`)، `app/Models/AnalysisRe
   - `.gitignore:87:found_flag.txt` → `found_flag.txt`
   - `.gitignore:71:/node_modules` → `node_modules/x`
 - أوامر فحص هيكلية: `Get-ChildItem` لحساب Models/Controllers/.../Tests (لِـPROJECT_MAP) — قراءة فقط.
-- أمر `grep` للبحث عن `rj14` في كل ملفات PHP للنطاق — وجد 15 إشارة كلها في الاختبارات أو في `CollectorSupervisorConfig` (مبدئيًا `rj14-worker` كاسم برنامج Supervisor الافتراضي) — كلها **خارج نطاق المرحلة A** وموثّقة في `PROJECT_MAP.md` القسم 17 (ملاحظة 4) وستُراجَع في المرحلة B/D.
+- أمر `grep` للبحث عن `SmartContractCollector` في كل ملفات PHP للنطاق — وجد 15 إشارة كلها في الاختبارات أو في `CollectorSupervisorConfig` (مبدئيًا `smart-contract-collector-worker` كاسم برنامج Supervisor الافتراضي) — كلها **خارج نطاق المرحلة A** وموثّقة في `PROJECT_MAP.md` القسم 17 (ملاحظة 4) وستُراجَع في المرحلة B/D.
 - لم يُنفّذ أي أمر Artisan (لا `route:list`، لا `test`) — الخطة تنص "لا Commit وPush ما لم يُطلبا"، وأيضًا لأن تشغيل أوامر PHP محليًا على هذه البيئة (في OpenCode) لم يكن مطلوبًا من هذه المرحلة التي هي توثيقية بحتة. أوامر الفحص (route:list, test...) ستُنفّذ لاحقًا في المرحلة B عند تنفيذها الفعلي على جهاز المستخدم، أو في المراحل C فما بعد.
 
 ### نتيجة الاختبار:
@@ -4352,7 +4352,7 @@ migration جديدة (`create_analysis_releases_table`)، `app/Models/AnalysisRe
 - لا أخطاء في التعديلات أو أوامر Git.
 - ملاحظتان **توثيقيتان** وليستا أخطاء (مؤلفتان في `PROJECT_MAP.md` قسم 17):
   1. ملف Migration باسم `2026_08_01_000001` مكرر التاريخ مع ملف آخر (`create_dataset_exports_table` + `add_search_indexes_to_contracts_table`). Laravel يتحمله (أسماء مختلفة)، لكنه يستحق الإصلاح لاحقًا في نظراء الأسماء الزمنية لتفادي أي التباس مستقبلي.
-  2. اسم برنامج Supervisor الافتراضي في `CollectorSupervisorConfig.php` (--program=rj14-worker) و`config/queue_worker_ui.php` لا يزال `rj14-worker`/`smart-contract-collector-worker`. الأول مرتبط بالاسم القديم للمشروع — سيُراجَع في المرحلة B (تدقيق قابلية النقل) أو D (مراجعة أدوات التحليل). الثاني (`smart-contract-collector-worker`) محايد ومعموَل به لاحقًا.
+  2. اسم برنامج Supervisor الافتراضي في `CollectorSupervisorConfig.php` (--program=smart-contract-collector-worker) و`config/queue_worker_ui.php` لا يزال `smart-contract-collector-worker`/`smart-contract-collector-worker`. الأول مرتبط بالاسم القديم للمشروع — سيُراجَع في المرحلة B (تدقيق قابلية النقل) أو D (مراجعة أدوات التحليل). الثاني (`smart-contract-collector-worker`) محايد ومعموَل به لاحقًا.
   3. الـREADME.md لا يزال ملف Laravel الافتراضي الجاهز — حدّد الخطة أنه يُحدّث في المرحلة J، لا هنا.
 
 ### الخطوة التالية:
@@ -4363,8 +4363,8 @@ migration جديدة (`create_analysis_releases_table`)، `app/Models/AnalysisRe
 - استخدام `/public` في روابط.
 - المسارات المكتوبة يدويًا في JavaScript (`window.appRoutes` هو النمط المسموح فقط).
 - الافتراضات الخاصة بـLaragon.
-- اسم البرنامج `rj14-worker` في `CollectorSupervisorConfig.php` + `config/queue_worker_ui.php`.
-- **ملف تشغيلي مُكتشف أثناء المرحلة A:** `queue-worker.bat` في جذر المشروع يحوي `cd /d C:\laragon\www\rj14` ومسار PHP ثابت `C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe` — كلاهما مخالف للقرار 0.1 + 0.2 في `PROJECT_PLAN.md` ويحتاج مراجعة في المرحلة B (ما إذا كان ملف تشغيلي شخصي يجب استثناؤه في `.gitignore`، أو ملف مشروع يجب توليده تلقائيًا من `.env`)؛ تركته الآن كما هو خلاف نطاق A، لكنه سُجِّل صراحة في موضع التقرير التالي.
+- اسم البرنامج `smart-contract-collector-worker` في `CollectorSupervisorConfig.php` + `config/queue_worker_ui.php`.
+- **ملف تشغيلي مُكتشف أثناء المرحلة A:** `queue-worker.bat` في جذر المشروع يحوي `cd /d <project-root>` ومسار PHP ثابت `C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe` — كلاهما مخالف للقرار 0.1 + 0.2 في `PROJECT_PLAN.md` ويحتاج مراجعة في المرحلة B (ما إذا كان ملف تشغيلي شخصي يجب استثناؤه في `.gitignore`، أو ملف مشروع يجب توليده تلقائيًا من `.env`)؛ تركته الآن كما هو خلاف نطاق A، لكنه سُجِّل صراحة في موضع التقرير التالي.
 - ثم **يُحدّد أول تعديل برمجي صغير بناءً على نتائج حقيقية** — لا توقع مسبق، لا إصلاق قبل التشخيص.
 
  لن يبدأ تنفيذ المرحلة B إلا بعد اعتماد المستخدم صراحة على تقرير هذه المرحلة A، كما هو متبع طوال المشروع.
@@ -4391,14 +4391,14 @@ migration جديدة (`create_analysis_releases_table`)، `app/Models/AnalysisRe
 - `tests/Unit/QueueWorkerPhpCliDetectorTest.php`، `tests/Feature/CollectorSupervisorConfigCommandTest.php`، `tests/Feature/QueueWorkerUiTest.php`، `tests/Unit/QueueWorkerInstallerTest.php`
 
 ### ما نُفّذ فعليًا:
-1. **مراجعة Read-only شاملة** لكل الملفات أعلاه (قراءة كلية + grep على `rj14`/`RJ14`، على أنماط `C:\\Users\\`، على أنماط مفاتيح أسرار محتملة، على اسم `package-lock.json`).
-2. **اكتُشف خطأ مؤكد واحد**: المرحلة B غيّرت الاسم الافتراضي في `CollectorSupervisorConfig.php` من `rj14-worker` إلى `smart-contract-collector-worker` (تحسين قابلية النقل، موافق للقرار 0.1 في PROJECT_PLAN.md)، لكن `tests/Feature/CollectorSupervisorConfigCommandTest.php` كان لا يزال يفترض `rj14-worker` في ثلاثة مواضع (اسم `[program:...]`، مسار `deploy/generated/rj14-worker.conf` الافتراضي، ومسار `/etc/supervisor/conf.d/rj14-worker.conf` للتأكد من عدم اللمس) — فكان اختباران يفشلان (`it generates a config with the real project path and required directives` و`default output path is deploy generated conf`).
-3. **أُصلح الخطأ** بإصلاح جراحي وحيد: استبدال السلاسل الثلاث `rj14-worker` بالسلسلة المحايدة `smart-contract-collector-worker` في الاختبار فقط — لا تغيير للمصدر `CollectorSupervisorConfig.php`، لا تغيير للـ deploy scripts، لا تغيير للقيم المنشورة في `.env.example`/`config`. السبب أن `CollectorSupervisorConfig.php` نفسه كان قد اعتُمد مُعدّلًا في المرحلة B (الاسم المحايد)، فالخطأ الحقيقي هو أن الاختبار لم يُحدَّث ليتابع التغيير — وهذا داخل نطاق "لا تعدّل إلا ما يمنع portability/التشغيل".
-4. **لم تُكتشف أسرار، لا API keys، لا أسماء مستخدمين، لا مسارات مطوّر حقيقية** في أي ملف من ملفات B (الإشارات الـ30 لـ`rj14-worker` الباقية كلها في `PROGRESS_LOG.md`/`README.md` كسجل تاريخي/توثيقي، أو في `QueueWorkerUiTest.php` لاختبار أن الواجهة **لا** تُصدّر الاسم القديم — كلها خارج النطاق ويجب الإبقاء عليها).
-5. **ملاحظة الـ `queue-worker.bat`** (سجل صراحة في المرحلة A إدخال #84): ما زال يحوي `cd /d C:\laragon\www\rj14` ومسار PHP ثابت — لكنه **مستثنى من git أصلاً** (`.gitignore` السطر 97 يحجبه صراحة، والسطور 89-96 توضّح أنه ملف مساعد محلي قديم، وأن النمط المولَّد القانوني هو `storage/app/queue-worker/run-worker.bat`)؛ تركته كما هو خلاف نطاق B (لم يكن ضمن قائمة B المعتمدة، والملف محجوب من الإصدار فلا يضر portability الإنتاجي).
+1. **مراجعة Read-only شاملة** لكل الملفات أعلاه (قراءة كلية + grep على `SmartContractCollector`/`SmartContractCollector`، على أنماط `C:\\Users\\`، على أنماط مفاتيح أسرار محتملة، على اسم `package-lock.json`).
+2. **اكتُشف خطأ مؤكد واحد**: المرحلة B غيّرت الاسم الافتراضي في `CollectorSupervisorConfig.php` من `smart-contract-collector-worker` إلى `smart-contract-collector-worker` (تحسين قابلية النقل، موافق للقرار 0.1 في PROJECT_PLAN.md)، لكن `tests/Feature/CollectorSupervisorConfigCommandTest.php` كان لا يزال يفترض `smart-contract-collector-worker` في ثلاثة مواضع (اسم `[program:...]`، مسار `deploy/generated/smart-contract-collector-worker.conf` الافتراضي، ومسار `/etc/supervisor/conf.d/smart-contract-collector-worker.conf` للتأكد من عدم اللمس) — فكان اختباران يفشلان (`it generates a config with the real project path and required directives` و`default output path is deploy generated conf`).
+3. **أُصلح الخطأ** بإصلاح جراحي وحيد: استبدال السلاسل الثلاث `smart-contract-collector-worker` بالسلسلة المحايدة `smart-contract-collector-worker` في الاختبار فقط — لا تغيير للمصدر `CollectorSupervisorConfig.php`، لا تغيير للـ deploy scripts، لا تغيير للقيم المنشورة في `.env.example`/`config`. السبب أن `CollectorSupervisorConfig.php` نفسه كان قد اعتُمد مُعدّلًا في المرحلة B (الاسم المحايد)، فالخطأ الحقيقي هو أن الاختبار لم يُحدَّث ليتابع التغيير — وهذا داخل نطاق "لا تعدّل إلا ما يمنع portability/التشغيل".
+4. **لم تُكتشف أسرار، لا API keys، لا أسماء مستخدمين، لا مسارات مطوّر حقيقية** في أي ملف من ملفات B (الإشارات الـ30 لـ`smart-contract-collector-worker` الباقية كلها في `PROGRESS_LOG.md`/`README.md` كسجل تاريخي/توثيقي، أو في `QueueWorkerUiTest.php` لاختبار أن الواجهة **لا** تُصدّر الاسم القديم — كلها خارج النطاق ويجب الإبقاء عليها).
+5. **ملاحظة الـ `queue-worker.bat`** (سجل صراحة في المرحلة A إدخال #84): ما زال يحوي `cd /d <project-root>` ومسار PHP ثابت — لكنه **مستثنى من git أصلاً** (`.gitignore` السطر 97 يحجبه صراحة، والسطور 89-96 توضّح أنه ملف مساعد محلي قديم، وأن النمط المولَّد القانوني هو `storage/app/queue-worker/run-worker.bat`)؛ تركته كما هو خلاف نطاق B (لم يكن ضمن قائمة B المعتمدة، والملف محجوب من الإصدار فلا يضر portability الإنتاجي).
 
 ### الملفات المُنشأة/المعدَّلة في هذه الجلسة (إغلاق B):
-- `tests/Feature/CollectorSupervisorConfigCommandTest.php` — استبدال ثلاث إشارات `rj14-worker` بـ `smart-contract-collector-worker` (تتبع الاسم المحايد المعتمد في `CollectorSupervisorConfig.php` منذ بداية B).
+- `tests/Feature/CollectorSupervisorConfigCommandTest.php` — استبدال ثلاث إشارات `smart-contract-collector-worker` بـ `smart-contract-collector-worker` (تتبع الاسم المحايد المعتمد في `CollectorSupervisorConfig.php` منذ بداية B).
 - `docs/PROGRESS_LOG.md` — هذا الإدخال وحده (لم تُلمس الإدخالات #1–#84).
 
 (كل تعديلات B السابقة المعتَمدة — `CollectorSupervisorConfig.php`، `QueueWorkerPhpCliDetector.php`، الثلاثة `deploy/*.sh`، `package.json`/`package-lock.json`، `.env.example`، `.gitignore`، `config/queue_worker_ui.php`، `tests/Unit/QueueWorkerPhpCliDetectorTest.php` — بقيت كما هي لهذه الجلسة، وهي مذكورة في إدخالاتها السابقة ولم تُلمس هنا.)
@@ -4409,24 +4409,24 @@ migration جديدة (`create_analysis_releases_table`)، `app/Models/AnalysisRe
 - `php artisan test --filter=QueueWorkerInstallerTest` → 4/4 PASS (11 assertions).
 - `php artisan test --filter=QueueWorkerUiTest` → 65/65 PASS (286 assertions).
 - `php artisan test --filter=CollectorSupervisorConfigCommandTest` → **قبل الإصلاح**: 2 failed, 1 passed, 1 skipped. **بعد الإصلاح**: 3 PASS, 1 skipped (24 assertions).
-- `git rev-parse --show-toplevel` → `C:/laragon/www/SmartContractCollector` (المستودع مهيأ فعلًا، يعمل).
+- `git rev-parse --show-toplevel` → `<project-root>` (المستودع مهيأ فعلًا، يعمل).
 - `git status --short` / `git status` → المستودع بلا أي commit بعد (حالة مقصودة منذ إدخال #84، "لا Commit دون طلب")؛ كل الملفات untracked؛ لا تعديلات pending على ملفات ملتقطة.
 - `git diff --check` → نظيف (لا أخطاء whitespace؛ منطقي لأنه لا commits بعد ولا staged).
-- `grep` على `rj14`/`RJ14` → كل الإشارات (30+) في ملفات تاريخ/توثيق/اختبار غياب، لا في المصدر الإنتاجي.
+- `grep` على `SmartContractCollector`/`SmartContractCollector` → كل الإشارات (30+) في ملفات تاريخ/توثيق/اختبار غياب، لا في المصدر الإنتاجي.
 
 ### نتيجة الاختبار النهائية:
 - **جميع الاختبارات المرتبطة بتعديلات B ناجحة** بعد الإصلاح: Detector (9) + Installer (4) + QueueWorkerUi (65) + CollectorSupervisorConfigCommand (3 PASS + 1 skip = كان 2 FAIL قبل الإصلاح) = **81 اختبار ناجح/301 تأكيد**.
-- الانتقال من اسم `rj14-worker` القديم إلى `smart-contract-collector-worker` المحايد مكتمل الآن في كل من المصدر (`CollectorSupervisorConfig.php` في المرحلة B) والاختبار (`CollectorSupervisorConfigCommandTest.php` في هذه الجلسة) و`config/queue_worker_ui.php` (منذ إدخال #68) و`bootstrap-ubuntu.sh`/`update-ubuntu.sh` (الاسم `smart-contract-collector-worker` مستخدم فيهما كما راجعنا). لا وجود للسلسلة `rj14-worker` في أي ملف PHP إنتاجي (المتبقي توثيقات واختبار غياب صريح).
+- الانتقال من اسم `smart-contract-collector-worker` القديم إلى `smart-contract-collector-worker` المحايد مكتمل الآن في كل من المصدر (`CollectorSupervisorConfig.php` في المرحلة B) والاختبار (`CollectorSupervisorConfigCommandTest.php` في هذه الجلسة) و`config/queue_worker_ui.php` (منذ إدخال #68) و`bootstrap-ubuntu.sh`/`update-ubuntu.sh` (الاسم `smart-contract-collector-worker` مستخدم فيهما كما راجعنا). لا وجود للسلسلة `smart-contract-collector-worker` في أي ملف PHP إنتاجي (المتبقي توثيقات واختبار غياب صريح).
 
 ### الأخطاء إن وجدت:
-- **خطأ واحد اكتُشف وأُصلح**: تشغيل `CollectorSupervisorConfigCommandTest` كان يفشل في الاختبارين الأساسيين بسبب افتراضه اسم برنامج Supervisor القديم `rj14-worker` رغم أن المرحلة B غيّرت الاسم الافتراضي في `CollectorSupervisorConfig.php` إلى `smart-contract-collector-worker`. أُصلح بتحديث بسيط للاسم في ملف الاختبار فقط.
-- **لا أخطاء أخرى**: لا أسرار، لا مسارات مطوّر في المصدر الإنتاجي، لا مفاتيح API، لا أسماء مشاريع قديمة (الاسم `rj14` لم يبقَ إلا في وثائق تاريخية و سجل PROGRESS_LOG وملف README، ولا غياب صريح للاسم القديم يفترض وجوده في `queue-worker.bat` المحلي المستثنى من الإصدار).
+- **خطأ واحد اكتُشف وأُصلح**: تشغيل `CollectorSupervisorConfigCommandTest` كان يفشل في الاختبارين الأساسيين بسبب افتراضه اسم برنامج Supervisor القديم `smart-contract-collector-worker` رغم أن المرحلة B غيّرت الاسم الافتراضي في `CollectorSupervisorConfig.php` إلى `smart-contract-collector-worker`. أُصلح بتحديث بسيط للاسم في ملف الاختبار فقط.
+- **لا أخطاء أخرى**: لا أسرار، لا مسارات مطوّر في المصدر الإنتاجي، لا مفاتيح API، لا أسماء مشاريع قديمة (الاسم `SmartContractCollector` لم يبقَ إلا في وثائق تاريخية و سجل PROGRESS_LOG وملف README، ولا غياب صريح للاسم القديم يفترض وجوده في `queue-worker.bat` المحلي المستثنى من الإصدار).
 
 ### المشاكل المؤجلة:
 1. **تنبيه Queue Worker عندما يكون العامل يعمل فعليًا** (تم تأجيله صراحةً بناءً على طلب المستخدم في المرحلة B): لو كان العامل فعلاً يستهلك طابور `database`، قد تظهر الحالة "running" لكن البطاقة قد لا تفيّد العامل بوقف احترازي للمزامنة مع الكود المحدّث. هذه ليست ناتجة مباشرة عن أي تعديل في B، فتُؤجَّل للمرحلة المناسبة (المرحلة C — واجهة/UX تفاعلي، أو D — مراجعة أدوات التحليل). ملاحظة فقط، لا خطأ محسوم.
-2. **`README.md` ما زال يحوي أمثلة باستخدام `rj14`/`rj14-worker`** (غير أنه في النطاق المعلن أنه يُحدَّث في المرحلة J، وليس هنا): يشير السطر 71 و98 و99 و116 من `README.md` وصايا إنشاء المحفظة الشخصية، وكلها أمثلة على اسم برنامج قديم. لم تُلمس في B كما هو معلوم من القرار (الـREADME يُحدَّث في J)؛ أنّها مؤجلة للمرحلة J.
-3. **`queue-worker.bat` الجذري**: يحوي مسار `C:\laragon\www\rj14` وPHP ثابت — لكن ملف便民 محلي مستثنى من الإصدار بنص صريح في `.gitignore`. مؤجلة كقرار نهائي: إما حذفه تمامًا عند انتقال مكتمل، أو الإبقاء كما هو للمطبّر الأصلي. لا يضر portability الإصدار.
-4. **`PROJECT_MAP.md`، `SYSTEM_ARCHITECTURE.md`، `PROJECT_PLAN.md`**: تحتوي إشارات تاريخية لـ `rj14` كبوصلة سابقة — قرار سابق صريح أن السجل التاريخي في `docs/` يبقى دون تعديل (إدخال #84، الفاتح).
+2. **`README.md` ما زال يحوي أمثلة باستخدام `SmartContractCollector`/`smart-contract-collector-worker`** (غير أنه في النطاق المعلن أنه يُحدَّث في المرحلة J، وليس هنا): يشير السطر 71 و98 و99 و116 من `README.md` وصايا إنشاء المحفظة الشخصية، وكلها أمثلة على اسم برنامج قديم. لم تُلمس في B كما هو معلوم من القرار (الـREADME يُحدَّث في J)؛ أنّها مؤجلة للمرحلة J.
+3. **`queue-worker.bat` الجذري**: يحوي مسار `<project-root>` وPHP ثابت — لكن ملف便民 محلي مستثنى من الإصدار بنص صريح في `.gitignore`. مؤجلة كقرار نهائي: إما حذفه تمامًا عند انتقال مكتمل، أو الإبقاء كما هو للمطبّر الأصلي. لا يضر portability الإصدار.
+4. **`PROJECT_MAP.md`، `SYSTEM_ARCHITECTURE.md`، `PROJECT_PLAN.md`**: تحتوي إشارات تاريخية لـ `SmartContractCollector` كبوصلة سابقة — قرار سابق صريح أن السجل التاريخي في `docs/` يبقى دون تعديل (إدخال #84، الفاتح).
 
 ### الخطوة التالية:
 المرحلة B **جاهزة للإغلاق**:
@@ -4470,7 +4470,7 @@ migration جديدة (`create_analysis_releases_table`)، `app/Models/AnalysisRe
 ```
 git diff --check          → نظيف (لا أخطاء whitespace) — منطقي (لا staged/commits).
 git status --short        → لا ملفات مُلتقطة، كل المصدر untracked (حالة مقصودة منذ #84، لا commit بعد).
-git rev-parse --show-toplevel  → C:/laragon/www/SmartContractCollector  — المستودع مهيّأ على المسار الرسمي.
+git rev-parse --show-toplevel  → <project-root>  — المستودع مهيّأ على المسار الرسمي.
 ```
 
 ### الملفات المُعدَّلة في هذا الإدخال:

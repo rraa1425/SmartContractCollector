@@ -1,4 +1,4 @@
-# Smart Contract Collector (rj14)
+# Smart Contract Collector
 
 A Laravel app that collects verified Ethereum smart contracts via the Etherscan API through a Python collector script (`collector/collect_etherscan.py`) run as a background Laravel Queue job. This section documents how to run it locally on Windows and deploy it to an Ubuntu/CyberPanel/OpenLiteSpeed server — see `docs/PROJECT_PLAN.md` and `docs/PROGRESS_LOG.md` for the full project history and decisions.
 
@@ -47,9 +47,11 @@ Local development runs exactly as before, with no change required:
 ```
 composer install
 npm install && npm run build
-"C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan migrate
-"C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan collector:doctor
+php artisan migrate
+php artisan collector:doctor
 ```
+
+(Uses `php` from PATH. If your Windows PHP install isn't on PATH, either add it or call the full path to your own `php.exe` instead.)
 
 The queue worker runs via `queue-worker.bat` (already present at the project root) registered as a **local, per-machine** Windows Task Scheduler job — Task Scheduler is not part of the deployable project and is not reconfigured by any script here; it must be set up again on each Windows machine that needs it. To regenerate `queue-worker.bat` itself from this machine's real PHP path instead of hand-editing it:
 
@@ -68,15 +70,15 @@ Target stack: Ubuntu + CyberPanel + OpenLiteSpeed, PHP CLI typically at `/usr/lo
 One command does everything from `composer install` through generating (and, as root, installing) the Supervisor-managed queue worker:
 
 ```
-deploy/bootstrap-ubuntu.sh --project-path /path/to/rj14 --site-user <linux-user> --php-bin /usr/local/lsws/lsphp83/bin/php
+deploy/bootstrap-ubuntu.sh --project-path /path/to/SmartContractCollector --site-user <linux-user> --php-bin /usr/local/lsws/lsphp83/bin/php
 ```
 
-It is idempotent — safe to run again (it never duplicates a Supervisor program or corrupts an existing config). It runs, in order: OS check → composer install → npm ci/build (skipped with a clear message if Node isn't installed) → `migrate --force` → `optimize:clear` → storage directories/permissions (no `chmod 777`) → Python venv + `collector/requirements.txt` install → `collector:doctor` → generate the Supervisor config (`deploy/generated/rj14-worker.conf`).
+It is idempotent — safe to run again (it never duplicates a Supervisor program or corrupts an existing config). It runs, in order: OS check → composer install → npm ci/build (skipped with a clear message if Node isn't installed) → `migrate --force` → `optimize:clear` → storage directories/permissions (no `chmod 777`) → Python venv + `collector/requirements.txt` install → `collector:doctor` → generate the Supervisor config (`deploy/generated/smart-contract-collector-worker.conf`).
 
 **Root is only required for the last step** (installing the generated config into `/etc/supervisor/conf.d/`). If you run the script as a non-root deploy user, everything else still completes, and the script prints the exact single command to run as root to finish:
 
 ```
-sudo cp deploy/generated/rj14-worker.conf /etc/supervisor/conf.d/rj14-worker.conf && sudo supervisorctl reread && sudo supervisorctl update && sudo supervisorctl restart rj14-worker:*
+sudo cp deploy/generated/smart-contract-collector-worker.conf /etc/supervisor/conf.d/smart-contract-collector-worker.conf && sudo supervisorctl reread && sudo supervisorctl update && sudo supervisorctl restart smart-contract-collector-worker:*
 ```
 
 No route, controller, or artisan command in this project ever runs `sudo` or installs a system service on its own — installing the Supervisor program is always this one explicit, separate root step.
@@ -86,7 +88,7 @@ No route, controller, or artisan command in this project ever runs `sudo` or ins
 For every later deployment (code already bootstrapped once) — does **not** reinstall Supervisor:
 
 ```
-deploy/update-ubuntu.sh --project-path /path/to/rj14 --php-bin /usr/local/lsws/lsphp83/bin/php
+deploy/update-ubuntu.sh --project-path /path/to/SmartContractCollector --php-bin /usr/local/lsws/lsphp83/bin/php
 ```
 
 Runs: `composer install --no-dev --optimize-autoloader` → `npm ci && npm run build` (if Node is available) → `migrate --force` → `optimize:clear` → `queue:restart` → Supervisor status → `collector:doctor` (exits non-zero if any check fails, so it fails a deploy pipeline loudly instead of silently).
@@ -95,8 +97,8 @@ Runs: `composer install --no-dev --optimize-autoloader` → `npm ci && npm run b
 
 ```
 php artisan queue:restart          # graceful — current job finishes, worker restarts
-sudo supervisorctl status rj14-worker:*
-sudo supervisorctl restart rj14-worker:*
+sudo supervisorctl status smart-contract-collector-worker:*
+sudo supervisorctl restart smart-contract-collector-worker:*
 tail -f storage/logs/queue-worker.log
 ```
 
@@ -113,7 +115,7 @@ php artisan collector:doctor
 | `collector:doctor` fails "Python executable" | No Python installed, or not on PATH | Install Python 3, or set `COLLECTOR_PYTHON` in `.env`, or run `deploy/install-collector-dependencies.sh` (creates a project-local venv the detector prefers automatically) |
 | Fails "Python \"requests\" module" | `requests` not installed for *that* interpreter | `deploy/install-collector-dependencies.sh` (Ubuntu), or `python -m pip install -r collector/requirements.txt` for the interpreter shown by `collector:doctor` |
 | Fails "QUEUE_CONNECTION" | `.env` has `QUEUE_CONNECTION=sync` (or unset) | Set `QUEUE_CONNECTION=database` in `.env` — collection runs in the background via the queue worker |
-| A dataset stays stuck on "queued"/"collecting" | No queue worker is actually running | Windows: check the Task Scheduler job is enabled and `queue-worker.bat` runs. Ubuntu: `sudo supervisorctl status rj14-worker:*`; if missing, finish the root step printed by `deploy/bootstrap-ubuntu.sh` |
+| A dataset stays stuck on "queued"/"collecting" | No queue worker is actually running | Windows: check the Task Scheduler job is enabled and `queue-worker.bat` runs. Ubuntu: `sudo supervisorctl status smart-contract-collector-worker:*`; if missing, finish the root step printed by `deploy/bootstrap-ubuntu.sh` |
 | An import session stays stuck on "uploaded" (queue wait) *even though the worker is running* | A job died on a transient `database is locked` before ever reaching a status the old `failed()` guard checked for | Run `php artisan imports:doctor`; check `storage/logs/laravel.log` for `database is locked`. Fixed at the root by `busy_timeout`/`journal_mode` in `config/database.php` (`DB_BUSY_TIMEOUT`/`DB_JOURNAL_MODE`/`DB_SYNCHRONOUS`) plus a widened `failed()` guard on both import jobs — see `docs/PROGRESS_LOG.md` entry #53. An admin can press "إعادة إرسال الفحص" on the stuck session to retry without re-uploading |
 | Fails a "Writable: ..." check | Wrong ownership/permissions on `storage/` or `bootstrap/cache/` | `chown -R <site-user> storage bootstrap/cache && chmod -R 775 storage bootstrap/cache` — never `chmod 777` |
 | Fails "PHP ZipArchive extension" | `php-zip` not installed (breaks `/export` ZIP downloads) | `apt install php8.3-zip` (or your lsphp equivalent) and restart PHP |

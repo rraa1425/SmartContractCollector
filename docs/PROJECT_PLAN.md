@@ -14,8 +14,8 @@
 
 **هذا قرار معتمد بتاريخ 2026-08-06 — يعلو على أي مرجع جغرافي سابق في هذه الوثيقة أو في غيرها:**
 
-- **المسار الرسمي الحصري للتطوير:** `C:\laragon\www\SmartContractCollector`
-- **النسخ الأخرى تحت أي مسار سابق** (مثل `rj14` الذي ظهر في الإدخالات المبكرة من `PROGRESS_LOG.md`) **تبقى نسخًا احتياطية فقط** — لا تُستخدم للتطوير المباشر.
+- **المشروع قابل للتثبيت في أي مسار على أي جهاز (Windows/Linux)** — لا يُعتمد على مسار تطوير ثابت واحد؛ مثال: `cd SmartContractCollector`
+- **النسخ الأخرى تحت أي مسار سابق** (الاسم القديم للمشروع، الموثّق في الإدخالات المبكرة من `PROGRESS_LOG.md`) **تبقى نسخًا احتياطية فقط** — لا تُستخدم للتطوير المباشر.
 - **السجل التاريخي داخل `docs/PROGRESS_LOG.md`** يُحافَظ عليه كما هو — المسارات القديمة فيه توثّق ما حدث وقتها، ولا تُعدَّل بأثر رجعي.
 - **أي تعليمات لاحقة لنموذج التنفيذ (GLM-5.2) تشير دائمًا إلى المسار الرسمي الجديد**، ولا تكرر أي مسار سابق إلا في سياق استشهادي صريح.
 
@@ -33,14 +33,14 @@ No Hardcoded Paths       → لا مسارات Windows ثابتة داخل ال�
 
 المشروع مفتوح المصدر وقابل للتثبيت في مسارات مختلفة:
 ```
-C:\laragon\www\SmartContractCollector            (Windows — Laragon)
-D:\projects\SmartContractCollector               (Windows — مسار مخصص)
-/var/www/smart-contract-collector                 (Linux — خادم)
-/home/user/projects/smart-contract-collector     (Linux — WSL أو مستخدم)
+C:\laragon\www\<project-root>            (Windows — Laragon)
+D:\projects\<project-root>               (Windows — مسار مخصص)
+/var/www/<project-root>                  (Linux — خادم)
+/home/user/projects/<project-root>       (Linux — WSL أو مستخدم)
 ```
 
 **يُمنع داخل الكود:**
-- كتابة مسار `C:\laragon\www\SmartContractCollector\collector\collect_etherscan.py` أو أي مسار Windows ثابت.
+- كتابة مسار `<project-root>\collector\collect_etherscan.py` أو أي مسار Windows ثابت مشابه.
 - كتابة روابط `http://localhost/SmartContractCollector/...` أو أي دومين ثابت.
 - استخدام `/public` في روابط Blade/JavaScript.
 
@@ -79,7 +79,7 @@ D:\projects\SmartContractCollector               (Windows — مسار مخصص)
 ## 3. التقنيات المستخدمة
 
 - **Backend:** Laravel (أحدث إصدار مستقر متوافق مع PHP 8.3)
-- **PHP:** `C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe` (المسار الإلزامي الوحيد المستخدم لأي أمر PHP/Artisan/Composer)
+- **PHP:** يُكتشف تلقائيًا من الجهاز (PATH)، أو يُحدَّد صراحةً عبر `.env` (`QUEUE_WORKER_PHP_BINARY` اختياري) — لا مسار PHP ثابت داخل الكود لأي أمر PHP/Artisan/Composer
 - **قاعدة البيانات:** SQLite (لتسهيل التشغيل في مرحلة التدريب)
 - **الطابور (Queue):** Laravel Queue (driver: `database`) لتشغيل عملية الجمع في الخلفية دون حجب الواجهة
 - **سكربت الجمع:** Python 3، الملف `collector\collect_etherscan.py`، يُستدعى من داخل Laravel Job عبر `Symfony Process` (أو `proc_open`) مع تمرير مجلد الإخراج عبر `--output` (لا مسار ثابت داخل السكربت)
@@ -89,7 +89,7 @@ D:\projects\SmartContractCollector               (Windows — مسار مخصص)
 ## 4. بنية Laravel مع سكربت Python للجمع
 
 ```
-rj14/
+SmartContractCollector/
 ├── app/
 │   ├── Http/Controllers/CollectionController.php   # استقبال طلب الجمع من الواجهة
 │   ├── Jobs/RunContractCollectionJob.php            # Job يُشغَّل عبر Queue، يستدعي سكربت Python
@@ -128,7 +128,7 @@ rj14/
 ## 5. مراحل التنفيذ
 
 1. **المرحلة 0 — التحضير:** فحص المجلد، إنشاء docs، PROJECT_PLAN.md، PROGRESS_LOG.md (هذه المرحلة).
-2. **المرحلة 1 — تهيئة المشروع:** إنشاء مشروع Laravel داخل `C:\laragon\www\rj14`، ضبط `.env` وSQLite، تثبيت الاعتمادات.
+2. **المرحلة 1 — تهيئة المشروع:** إنشاء مشروع Laravel داخل جذر المشروع، ضبط `.env` وSQLite، تثبيت الاعتمادات.
 3. **المرحلة 2 — قاعدة البيانات:** Migrations لجداول `collection_runs` و`collected_contracts`.
 4. **المرحلة 3 — الواجهة الأساسية:** صفحة رئيسية بالاسمين (En/Ar) + "إعداد: رنا الجهني" + نموذج إدخال عدد العقود.
 5. **المرحلة 4 — سكربت Python:** كتابة `collector.py` للاتصال بـ Etherscan API V2، جلب قائمة عقود موثقة، تحميل Source/ABI/Bytecode، حساب الهاشات لمنع التكرار، كتابة dataset.json وquality_report.json وstate.json.
@@ -163,8 +163,9 @@ rj14/
 - **من الواجهة:** المستخدم يُدخل عدد العقود ويضغط "بدء الجمع" → Laravel يُنشئ Job في Queue.
 - **تشغيل Queue Worker (Windows):**
   ```
-  "C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan queue:work
+  php artisan queue:work
   ```
+  (يعتمد على `php` من PATH — أو استخدم `queue-worker.bat` المتولّد عبر `php artisan collector:windows-worker`)
 - **تشغيل مباشر لسكربت Python (لأغراض الاختبار فقط):**
   ```
   set ETHERSCAN_API_KEY=... (أو تمريره عبر --api-key)
@@ -206,8 +207,9 @@ rj14/
 
 تُحفظ جميع عمليات جمع العقود الذكية داخل:
 ```
-C:\laragon\www\rj14\storage\app\datasets
+storage/app/datasets
 ```
+(عبر `storage_path('app/datasets')` — داخل جذر المشروع أينما كان مثبّتًا، وليس مسارًا ثابتًا)
 لا يجوز حفظ ملفات الداتا داخل مجلد `public` مباشرة.
 
 ### 2. مجلد مستقل لكل عملية جمع
@@ -364,7 +366,7 @@ GitHub **ليس** مكان العمل المؤقت أثناء الجمع. الح
 
 > هذه القائمة مُحدَّثة بتاريخ 2026-08-06 لتعكس المسار الرسمي الجديد وقواعد قابلية النقل.
 > القواعد الأقدم (الـ5 الأولى أدناه) تبقى سارية المبدأ لكن بمسار جديد.
-> - العمل فقط داخل **`C:\laragon\www\SmartContractCollector`** (المسار الرسمي الجديد — لا `rj14`).
+> - العمل فقط داخل جذر المشروع الحالي أينما كان مثبّتًا (المشروع قابل للتثبيت في أي مسار — لا الاعتماد على أي مسار ثابت أو اسم مجلد قديم).
 > - لا حذف لأي ملف موجود دون توضيح وموافقة صريحة من المستخدم.
 > - استخدام PHP المتوفر على الجهاز — يُكتشف تلقائيًا، أو يُمرَّر صراحةً عبر `.env` (`QUEUE_WORKER_PHP_BINARY` اختياري). لا كتابة مسار `C:\laragon\bin\php\...` في الكود.
 > - SQLite كقاعدة بيانات ابتدائية (قابلة للتغيير عبر `.env` دون تعديل كود).

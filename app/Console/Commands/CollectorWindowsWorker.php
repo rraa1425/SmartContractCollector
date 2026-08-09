@@ -7,10 +7,14 @@ use Illuminate\Support\Facades\File;
 
 /**
  * Generates queue-worker.bat (the file the local Windows Task Scheduler job
- * runs) from this machine's real PHP_BINARY and project path, instead of a
- * PHP version hardcoded in source. Task Scheduler itself is a per-machine,
- * GUI/CLI-configured resource this project does not touch programmatically
- * — this command only ever writes the .bat file's contents.
+ * runs) as a fully portable, location-independent script: it resolves its
+ * own directory at *runtime* via `%~dp0` (never an absolute path baked in
+ * at generation time) and calls `php` from PATH (never a PHP version or
+ * install path hardcoded in source), so the same generated file keeps
+ * working even if the project folder is later renamed, moved, or copied to
+ * another machine. Task Scheduler itself is a per-machine, GUI/CLI-
+ * configured resource this project does not touch programmatically — this
+ * command only ever writes the .bat file's contents.
  */
 class CollectorWindowsWorker extends Command
 {
@@ -24,7 +28,7 @@ class CollectorWindowsWorker extends Command
     /**
      * @var string
      */
-    protected $description = 'Generate queue-worker.bat using this machine\'s real PHP_BINARY and project path (never overwrites an existing file without --force)';
+    protected $description = 'Generate a portable queue-worker.bat that locates its own directory at runtime and uses php from PATH (never overwrites an existing file without --force)';
 
     public function handle(): int
     {
@@ -70,15 +74,30 @@ class CollectorWindowsWorker extends Command
      */
     private function buildContent(): string
     {
-        $phpBinary = PHP_BINARY;
-        $projectPath = base_path();
-        $logPath = storage_path('logs/queue-worker.log');
-
         return "@echo off\r\n"
-            ."cd /d \"{$projectPath}\"\r\n"
+            ."setlocal\r\n"
+            ."\r\n"
+            ."rem Resolve the project root from this script file's own location so\r\n"
+            ."rem it keeps working even if the project folder is renamed or moved —\r\n"
+            ."rem never a machine-specific absolute path baked in here.\r\n"
+            ."set \"PROJECT_ROOT=%~dp0\"\r\n"
+            ."if \"%PROJECT_ROOT:~-1%\"==\"\\\" set \"PROJECT_ROOT=%PROJECT_ROOT:~0,-1%\"\r\n"
+            ."\r\n"
+            ."rem Prefer php from PATH so this file never depends on one specific PHP\r\n"
+            ."rem install or version.\r\n"
+            ."where php >nul 2>nul\r\n"
+            ."if errorlevel 1 (\r\n"
+            ."    echo [queue-worker] ERROR: \"php\" was not found on PATH.\r\n"
+            ."    echo [queue-worker] Add your PHP install's folder to the Windows PATH\r\n"
+            ."    echo [queue-worker] environment variable, then re-open this window.\r\n"
+            ."    pause\r\n"
+            ."    exit /b 1\r\n"
+            .")\r\n"
+            ."\r\n"
+            ."cd /d \"%PROJECT_ROOT%\"\r\n"
             ."\r\n"
             .":loop\r\n"
-            ."\"{$phpBinary}\" artisan queue:work database --queue=default --sleep=3 --tries=1 --timeout=3600 --max-time=3600 >> \"{$logPath}\" 2>&1\r\n"
+            ."php artisan queue:work database --queue=default --sleep=3 --tries=1 --timeout=3600 --max-time=3600 >> \"%PROJECT_ROOT%\\storage\\logs\\queue-worker.log\" 2>&1\r\n"
             ."goto loop\r\n";
     }
 }
