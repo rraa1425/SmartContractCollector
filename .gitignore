@@ -1,0 +1,108 @@
+# ------------------------------------------------------------------
+# Smart Contract Collector — .gitignore
+# ------------------------------------------------------------------
+# Rule of thumb (see docs/PROJECT_PLAN.md section 8):
+#   - Source code, config templates, docs, collector scripts → tracked.
+#   - Local secrets, generated datasets, tool caches, vendor/node
+#     binaries, ephemeral analyzer output → NEVER tracked.
+# Paths use forward slashes and leading-slash anchors so the same
+# .gitignore works on Windows / Linux / macOS without edits.
+# ------------------------------------------------------------------
+
+# --- Secrets / environment files ---
+.env
+.env.backup
+.env.backup-*
+.env.production
+.env.*.local
+/auth.json
+/.fleet
+/.idea
+/.nova
+/.vscode
+/.zed
+
+# --- Laravel runtime / cache ---
+/.phpunit.cache
+/.phpactor.json
+.phpunit.result.cache
+/storage/*.key
+/storage/pail
+/storage/framework/cache/data/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/storage/logs/*
+!storage/logs/.gitignore
+!storage/framework/cache/data/.gitignore
+!storage/framework/sessions/.gitignore
+!storage/framework/views/.gitignore
+
+# --- Collected datasets (per Dataset is its own folder under
+#     storage/app/datasets/dataset_XXX — the folder itself is kept
+#     via storage/app/datasets/.gitignore; only its contents stay out).
+/storage/app/datasets/*/*
+!/storage/app/datasets/.gitignore
+
+# --- Imports staging (uploaded zips, extracted preview, session reports)
+/storage/app/import-sessions/*
+!/storage/app/import-sessions/.gitignore
+
+# --- Dataset releases + analysis releases (built artifacts; never the source)
+/storage/app/dataset-releases/*
+/storage/app/analysis-releases/*
+/storage/app/merged-exports/*
+/storage/app/queue-worker/*
+
+# --- Temporary analyzer outputs (raw tool output not yet normalized)
+/storage/app/analysis-tool-output/*
+
+# --- Tool caches (slither, mythril, securify, confuzzius, smartcheck)
+/storage/app/tool-caches/*
+/storage/tool-caches/*
+
+# --- SQLite database (a per-machine artifact, not portable)
+/database/database.sqlite
+/database/database.sqlite-journal
+/database/database.sqlite-wal
+/database/database.sqlite-shm
+
+# --- Vendor / node / build artifacts ---
+/vendor
+/node_modules
+/public/build
+/public/hot
+/public/storage
+
+# --- Python cache (collector/tests) ---
+__pycache__/
+*.py[cod]
+*$py.class
+/.pytest_cache
+
+# --- Misc ---
+Homestead.json
+Homestead.yaml
+npm-debug.log
+yarn-error.log
+found_flag.txt
+
+# --- Per-machine local Queue Worker helper script (queue-worker.bat) —
+#     old developer-machine-only convenience file from before
+#     App\Services\QueueWorkerInstaller began generating the canonical
+#     run-worker.bat from config/.env. Kept on disk for the original
+#     developer, but excluded from version control because it hardcodes
+#     that machine's project path + PHP binary. The Portable, generated
+#     one lives at storage/app/queue-worker/run-worker.bat (already
+#     covered by /storage/app/queue-worker/* above).
+/queue-worker.bat
+
+# --- Generated Supervisor config (one per Linux install) —
+#     App\Console\Commands\CollectorSupervisorConfig writes a fresh file
+#     here from PHP_BINARY/base_path(), so the contents are inherently
+#     specific to whichever machine generated them. Never check in a
+#     local copy — keep the "generated/" folder .gitkeep'd instead.
+/deploy/generated/*.conf
+!/deploy/generated/.gitkeep
+
+# Claude local settings
+/.claude/settings.local.json

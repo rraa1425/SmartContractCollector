@@ -1,0 +1,5 @@
+# Runtime dependencies for collector/collect_etherscan.py.
+# Everything else the script imports (argparse, hashlib, json, logging, os,
+# re, sys, time, dataclasses, datetime, decimal, pathlib, typing) is part of
+# the Python standard library and needs no separate install.
+requests>=2.31,<3
