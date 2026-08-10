@@ -129,6 +129,8 @@ SmartContractCollector/
 | حذف ImportSession | DELETE | `/admin/import-sessions/{importSession}` | `admin.import-sessions.destroy` | `admin` |
 | إعادة إرسال Preview | POST | `/admin/import-sessions/{importSession}/resend-preview` | `admin.import-sessions.resend-preview` | `admin` |
 | تحليل أداة فردي | POST | `/admin/analysis-tools/{tool}/check` | `admin.analysis-tools.check` | `admin` |
+| تثبيت أداة تحليل (D2 — Slither فقط) | POST | `/admin/analysis-tools/{tool}/install` | `admin.analysis-tools.install` | `admin` + `throttle:analysis-tool-install` |
+| حالة تثبيت أداة (قراءة فقط) | GET | `/admin/analysis-tools/{tool}/install-status` | `admin.analysis-tools.install-status` | `admin` |
 | استيراد Benchmark | POST | `/admin/benchmarks`, `/admin/benchmarks/{bd}/validate` | `admin.benchmarks.*` | `admin` + throttle |
 | بدء/إلغاء/إعادة/استئناف تحليل | POST | `/collect/{dataset}/analysis-runs`, `/analysis-runs/{run}/{cancel\|retry\|resume}` | `dataset-analysis.*` | `admin` + throttle |
 | إعادة توليد Quality Report | POST | `/admin/datasets/{dataset}/quality-report/regenerate` | `admin.datasets.quality-report.regenerate` | `admin` |
@@ -174,7 +176,7 @@ SmartContractCollector/
 - `SettingsController.php` — إعدادات النظام (Python, collector_path, etherscan key)
 - `MembersController.php` — الأعضاء + روابط الانضمام
 - `ImportSessionsController.php` — حذف/إعادة إرسال Preview
-- `AnalysisToolsController.php` — قائمة الأدوات + فحص التوفر
+- `AnalysisToolsController.php` — قائمة الأدوات + فحص التوفر + (D2) تثبيت Slither التلقائي عبر Queue + قراءة حالة التثبيت
 - `BenchmarkDatasetsController.php` — استيراد Benchmark + تشغيل تحقق
 - `DatasetAnalysisController.php` — بدء/إلغاء/إعادة/استئناف تحليل Dataset
 
@@ -219,7 +221,7 @@ SmartContractCollector/
 
 ---
 
-## 5. Jobs (8)
+## 5. Jobs (9)
 
 المسار: `app/Jobs/`
 
@@ -233,6 +235,7 @@ SmartContractCollector/
 | `Analysis\AnalyzeContractWithToolJob` | DispatchAnalysisRunJob | تشغيل أداة واحدة على عقد واحد |
 | `Analysis\FinalizeAnalysisRunJob` | كلما اكتملت sub-jobs | حساب Agreement + Conflict Queue |
 | `Analysis\BuildAnalysisReleaseJob` | AnalysisReleaseController::store() | بناء ZIP إصدار التحليل |
+| `Analysis\InstallAnalysisToolJob` (D2) | AnalysisToolsController::install() | تثبيت أداة واحدة (Slither فقط حاليًا) خلفيًا عبر `AnalysisToolInstaller`، بقفل `Cache::lock()` يمنع تثبيتين متزامنين لنفس الأداة |
 
 ---
 
@@ -263,8 +266,11 @@ SmartContractCollector/
 - `VerificationReportService.php` — التحقق من شروط الجاهزية
 - `DashboardService.php` — تجميع بيانات الصفحة الرئيسية
 
-### Analysis/ (15)
+### Analysis/ (20)
 - `AnalysisToolRegistry.php` — المنصة الوحيدة لتعريف الأدوات (Slither, SmartCheck, Solhint, Mythril, Securify, ConFuzzius)
+- `AnalysisToolInstaller.php` + `AnalysisToolInstallerContract.php` + `AnalysisToolInstallOutcome.php` (D2) — تثبيت تلقائي حقيقي بنقرة واحدة، Slither فقط حاليًا: اكتشاف بيئة Python/pip، `pip install --user`، اكتشاف مسار التنفيذي، والتحقق النهائي بـ`slither --version` — عبر `AnalysisCommandRunnerContract` فقط (بلا shell، بلا sudo)
+- `AnalysisToolInstallFailureRecorder.php` (D2) — نقل حالة تثبيت نشطة (pending/installing/verifying) إلى failed بأمان فقط، مع إعادة قراءة الأداة (fresh) والتحقق أنها لا تزال في حالة نشطة قبل الكتابة، وإعادة محاولة الكتابة نفسها 3 مرات (backoff قصير) لتحمّل قفل SQLite عابر دون تكرار لا نهائي — يستخدمها كلٌّ من `InstallAnalysisToolJob::failed()` و`AnalysisToolInstallStateRecovery`
+- `AnalysisToolInstallStateRecovery.php` (D2) — شبكة أمان ثانية تعمل عند القراءة فقط (بلا Cron/جدولة): تحوّل حالة تثبيت نشطة عالقة إلى failed (برمز `stale_no_active_job`) فقط إن تجاوز عمرها 900 ثانية **و** لم يعد لها صف في `jobs` table (لا Queued ولا Reserved) — انظر تفاصيل الحادثة والإصلاح في `PROGRESS_LOG.md` إدخال #88
 - `AnalysisRunService.php` — orchestrator لتحليل Dataset كامل
 - `AnalysisReportService.php` — توليد تقرير التحليل
 - `AnalysisReleaseService.php` — بناء إصدار التحليل
@@ -433,6 +439,8 @@ SmartContractCollector/
 
 **لا يُفترض أن أي أداة مثبّتة** — حالة `missing` تشخيصٌ سليم تمامًا، لا فشل. تفاصيل التشغيل في `docs/PROGRESS_LOG.md` إدخالات المرحلة الثانية (Phase 2 Batches 1-7).
 
+**D2 — تثبيت تلقائي حقيقي بنقرة واحدة (Slither فقط):** زر "تثبيت" في `/admin/analysis-tools` يرسل الطلب إلى Queue (`InstallAnalysisToolJob`) بدل تنفيذه داخل الطلب. يتطلب وجود Python 3 و pip صالحَين على الجهاز مسبقًا — لا يثبّت Python نفسه. حالة التثبيت (`pending/installing/verifying/installed/failed`) تُخزَّن في `analysis_tools.config['install']` (بدون migration جديدة). باقي الأدوات (SmartCheck, Solhint, Mythril, Securify, ConFuzzius) وDocker/WSL **لا تدعم تثبيتًا تلقائيًا بعد** — مراحل لاحقة.
+
 ---
 
 ## 12. Benchmarks
@@ -518,12 +526,18 @@ SmartContractCollector/
 
 ---
 
-## 16. Tests (62)
+## 16. Tests (62 + 5 جديدة من D2 — مُشغَّلة ومؤكَّدة محليًا، انظر الملاحظة أسفل القسم)
 
 المسار: `tests/`
 
-### Feature (56)
+### Feature (56 + 5 من D2)
 تشمل: DashboardTest, AdminAccessTest, CollectorServicePathResolutionTest, CollectorDoctorCommandTest, QueueWorkerUiTest, DatasetReleaseTest, ImportDatasetZipTest, DatasetDeletionTest, AccountManagementTest, AnalysisRunTest، AgreementMetricTest، TaxonomyMappingTest، ToolValidationMetricTest، ... إلخ. — كل ميزة رئيسية مغطاة باختبار.
+D2 (تثبيت Slither التلقائي + دورة حياة الفشل/الاستعادة) أضافت:
+- `AnalysisToolInstallTest.php` (طبقة HTTP/الواجهة)
+- `AnalysisToolInstallerTest.php` (اكتشاف Python/pip والتثبيت الفعلي عبر Fake)
+- `InstallAnalysisToolJobTest.php` (الـJob: القفل، عدم إعادة التثبيت، عدم تسريب تفاصيل الفشل)
+- `InstallAnalysisToolJobFailedTest.php` (D2 — إصلاح الحادثة) — يغطي `InstallAnalysisToolJob::failed()`: تحويل pending/installing/verifying إلى failed، عدم الكتابة فوق installed، إعادة محاولة الكتابة عبر `AnalysisToolInstallFailureRecorder` مع توقف محدود، وعدم اللمس أثناء انشغال القفل بمحاولة أخرى
+- `AnalysisToolInstallStateRecoveryTest.php` (D2 — إصلاح الحادثة) — يغطي `AnalysisToolInstallStateRecovery`: عتبة الـ900 ثانية، فحص وجود صف Queued/Reserved مطابق في `jobs` table قبل الاستعادة، عدم لمس حالة installed، واحترام قفل التثبيت
 
 ### Unit (4)
 - `ExampleTest.php`
@@ -531,13 +545,14 @@ SmartContractCollector/
 - `QueueWorkerPhpCliDetectorTest.php`
 - `PythonInterpreterDetectorTest.php`
 
-### Support (2) — للاختبارات فقط
+### Support (3) — للاختبارات فقط
 - `tests/Support/FakeAnalysisCommandRunner.php`
 - `tests/Support/FakeQueueWorkerCommandRunner.php`
+- `tests/Support/FakeAnalysisToolInstaller.php` (D2 — لعزل اختبارات الـJob عن تفاصيل الاكتشاف الفعلي عند الحاجة)
 
 **اختبار Python:** `python -m py_compile collector/collect_etherscan.py` — فحص صياغة (محدود، لا يحل محل تشغيل فعلي ضد API).
 
-**عدد الاختبارات المعتمد من المستخدم سابقًا** (آخر تحديث في `PROGRESS_LOG.md`): 56 passed in feature tests.
+**عدد الاختبارات المعتمد من المستخدم سابقًا** (آخر تحديث في `PROGRESS_LOG.md`): 56 passed in feature tests. **تحديث D2 (مؤكَّد محليًا من المستخدم بعد المراجعة النهائية):** مجموعة اختبارات D2 (`--filter=AnalysisToolInstall` + ملفَي الـJob): **31 passed, 90 assertions**. مجموعة اختبارات المشروع الكاملة بعد دمج D2: **894 passed, 2 skipped, 4128 assertions**. فحص PHP lint و`git diff --check` نجحا بلا أخطاء. D2 تُعتبر مغلقة ومؤكَّدة فعليًا (لم تعد تعتمد على المراجعة اليدوية فقط).
 
 ---
 

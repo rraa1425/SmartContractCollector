@@ -260,6 +260,17 @@ Route::middleware('admin')->group(function () {
         ->middleware('throttle:analysis-tool-check')
         ->name('admin.analysis-tools.check');
 
+    // D2 — real, automatic one-click install (Slither only for now). The
+    // POST only ever queues App\Jobs\Analysis\InstallAnalysisToolJob; the
+    // GET is a safe, read-only status snapshot polled by the page's JS
+    // while an install is active. See App\Services\Analysis\
+    // AnalysisToolInstaller.
+    Route::post('/admin/analysis-tools/{tool}/install', [AnalysisToolsController::class, 'install'])
+        ->middleware('throttle:analysis-tool-install')
+        ->name('admin.analysis-tools.install');
+    Route::get('/admin/analysis-tools/{tool}/install-status', [AnalysisToolsController::class, 'installStatus'])
+        ->name('admin.analysis-tools.install-status');
+
     // Phase 2 — benchmark import (local ZIP only) and triggering a
     // validation run. See App\Services\Analysis\BenchmarkImportService /
     // AnalysisRunService.

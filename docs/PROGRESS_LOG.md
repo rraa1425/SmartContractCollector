@@ -4486,3 +4486,151 @@ git rev-parse --show-toplevel  → <project-root>  — المستودع مهيّ
 المرحلة C **جاهزة للإغلاق**. لا تبدأ المرحلة D إلا بعد اعتماد المستخدم صراحة على تقرير إغلاق C. لا Commit ولا Push ولا Remote — متعمَّد وفق القاعدة الحاكمة.
 
 ---
+
+## إدخال #87 — بدء المرحلة D2: تثبيت تلقائي حقيقي بنقرة واحدة لأدوات التحليل (Slither فقط)
+
+**التاريخ والوقت:** 2026-08-10
+**المرحلة:** D2 — التثبيت التلقائي الحقيقي لأدوات التحليل، Slither كأداة مرجعية أولى.
+**نوع الإدخال:** تنفيذي — كود جديد + معدَّل + اختبارات جديدة (غير مُشغَّلة فعليًا — انظر "نتيجة الاختبار" أدناه).
+
+### الهدف:
+عند ضغط الأدمن "تثبيت" بجانب Slither في `/admin/analysis-tools`: إرسال طلب تثبيت آمن إلى الـQueue؛ اكتشاف بيئة Python مناسبة تلقائيًا؛ تثبيت Slither عبر `pip install --user`؛ التحقق من التنفيذي والإصدار فعليًا؛ تحديث الواجهة بالحالة الحقيقية — دون migration جديدة، ودون تنفيذ أي أمر تثبيت داخل طلب HTTP نفسه.
+
+### فحص D1 قبل التعديل (وفق طلب المستخدم الصريح):
+تم فحص الكود الفعلي (لا افتراض) لكل من: `AnalysisToolRegistry.php`، `AnalysisTool.php` (Model)، migration جدول `analysis_tools`، `AnalysisToolsController.php`، `admin/analysis-tools/index.blade.php`، `routes/web.php`، `AnalysisCommandRunner(Contract)`، `AnalysisCommandResult`، `tests/Support/FakeAnalysisCommandRunner.php`، `AppServiceProvider.php`، `tests/TestCase.php`، `tests/Feature/AnalysisToolRegistryTest.php`، `tests/Feature/AnalysisToolUiTest.php`، `lang/ar|en/app.php`. **النتيجة:** D1 كما وثّقه `PROGRESS_LOG.md` تمامًا — فقط `index()` و`checkAvailability()` كانا موجودين، لا زر تثبيت ولا Job تثبيت من أي نوع. تم البناء فوق هذا الأساس دون افتراض أي بنية غير موجودة.
+
+### القرارات المعمارية الرئيسية:
+1. **بلا migration جديدة:** حالة التثبيت (`pending/installing/verifying/installed/failed` + الإصدار + مسار التنفيذي + سبب الفشل الآمن + الأمر اليدوي البديل) تُخزَّن في `analysis_tools.config['install']` — إعادة استخدام عمود `config` (JSON) الموجود أصلًا، تحت مفتاح فرعي منفصل بوضوح لا يتداخل مع `supported_solc_min/max`. عمود `cache_locks` (من migration Laravel الافتراضي) موجود أصلًا فاستُخدم لقفل `Cache::lock()` دون migration جديدة أيضًا.
+2. **AnalysisToolRegistry لم يُعدَّل في منطقه** — لا يزال المكان الوحيد لتعريف الأدوات وفحص التوفر؛ `checkAvailability()` يُعاد استخدامه من داخل الـJob لإعادة التحقق الحيّ قبل أي تثبيت (وليس تكرار منطقه).
+3. **AnalysisCommandRunner (الموجود مسبقًا لـPhase 2) أُعيد استخدامه** بعد التحقق الفعلي من كوده (لا افتراض) أنه seam عام آمن بلا أي اقتران بمفهوم "تحليل عقد" — بدل إنشاء طبقة Process ثانية.
+4. **AnalysisToolInstaller جديد** (`app/Services/Analysis/`): تعريفات تثبيت ثابتة في الكود فقط (`INSTALL_SPECS`، حاليًا Slither فقط: الحزمة `slither-analyzer`، التنفيذي `slither`) — لا يقبل أمرًا أو حزمة أو تنفيذيًا من الطلب أو القاعدة إطلاقًا. جدول استراتيجيات صغير حسب `type` بدل `switch` متضخّم، قابل للتوسّع لاحقًا بإضافة سطر فقط.
+5. **InstallAnalysisToolJob جديد** (`app/Jobs/Analysis/`): `ShouldQueue`، `Cache::lock('analysis-tool-install-{key}')` يمنع تثبيتين متزامنين لنفس الأداة، يعيد التحقق عبر `AnalysisToolRegistry::checkAvailability()` أولًا وينهي بنجاح دون إعادة تثبيت إن كانت الأداة جاهزة فعلًا.
+6. **AnalysisToolsController::install()**: يرفض الأدوات غير المدعومة، يرفض طلبًا مكررًا أثناء pending/installing/verifying، يسجّل الحالة `pending` ثم `InstallAnalysisToolJob::dispatch()` فقط — لا تنفيذ داخل الطلب. رسالة الرجوع بالضبط: "تمت إضافة Slither إلى قائمة انتظار التثبيت." (عبر مفتاح ترجمة `:tool` — Slither هي القيمة الفعلية الوحيدة المدعومة حاليًا). أُضيف أيضًا `installStatus()` كنقطة قراءة فقط للاستطلاع.
+7. **اكتشاف Python**: بالضبط بالترتيب المطلوب — Windows: `py -3` ثم `python` ثم `python3`؛ Linux: `python3` ثم `python`. كل مرشّح يُتحقق فعليًا (`--version` يحتوي "Python 3") ثم `-m pip --version` قبل قبوله — لا اعتماد على نجاح الاسم فقط. أسباب الرفض تُسجَّل بـ`Log::info` برمز مختصر آمن فقط (بلا stderr خام).
+8. **التثبيت**: `<python> -m pip install --user slither-analyzer` فقط (array args). عند الفشل: حالة `فشل التثبيت` + أمر يدوي آمن للعرض فقط (لا تنفيذ).
+9. **اكتشاف مسار التنفيذي بعد التثبيت**: عبر `<python> -m site --user-base` ثم `{base}\Scripts\slither.exe` (Windows) أو `{base}/bin/slither` (Linux) — لا بحث عشوائي، لا مسار من الطلب.
+10. **النجاح لا يُعتمد إلا بعد** `slither --version` فعليًا — نجاح `pip` وحده لا يكفي أبدًا.
+11. **الأعمدة القديمة `executable_path/last_checked_status/version/at` تُحدَّث فقط بعد نجاح موثّق** — و`is_enabled` **لا يُفعَّل تلقائيًا أبدًا** (قرار إداري صريح منفصل، كما في D1).
+12. **الواجهة** (`/admin/analysis-tools`): زر "تثبيت" لكل حالة (بانتظار/جارٍ التثبيت/جارٍ التحقق/جاهزة+الإصدار/فشل+السبب+"إصلاح التثبيت")، مؤشر مراحل بلا نسبة مئوية وهمية، استطلاع JS خفيف (كل 3 ثوانٍ) يعمل فقط أثناء حالة نشطة ويتوقف عند installed/failed (نفس نمط صفحة `/collect/{dataset}` الموجود مسبقًا).
+
+### الملفات الجديدة:
+- `app/Services/Analysis/AnalysisToolInstallerContract.php`
+- `app/Services/Analysis/AnalysisToolInstaller.php`
+- `app/Services/Analysis/AnalysisToolInstallOutcome.php`
+- `app/Jobs/Analysis/InstallAnalysisToolJob.php`
+- `tests/Support/FakeAnalysisToolInstaller.php`
+- `tests/Feature/AnalysisToolInstallTest.php` (طبقة HTTP/الواجهة — 15 اختبارًا)
+- `tests/Feature/AnalysisToolInstallerTest.php` (اكتشاف Python/pip والتثبيت الفعلي عبر Fake — 7 اختبارات)
+- `tests/Feature/InstallAnalysisToolJobTest.php` (الـJob: القفل، عدم إعادة التثبيت، عدم تسريب الفشل — 6 اختبارات)
+
+### الملفات المعدَّلة:
+- `app/Models/AnalysisTool.php` — إضافة ثوابت `INSTALL_STATUS_*` و`installState()`/`recordInstallState()` فقط (لا تعديل على الحقول أو الكاست الموجودة).
+- `app/Http/Controllers/Admin/AnalysisToolsController.php` — إضافة `install()` و`installStatus()`، حقن `AnalysisToolInstallerContract` (لا تعديل على `index()`/`checkAvailability()` المنطقي، فقط تمرير `installer` للعرض).
+- `app/Providers/AppServiceProvider.php` — ربط `AnalysisToolInstallerContract → AnalysisToolInstaller`، وRateLimiter جديد `analysis-tool-install` (5/دقيقة، بنفس نمط `analysis-tool-check`).
+- `routes/web.php` — مساران جديدان داخل مجموعة `admin` الموجودة: `POST .../install`، `GET .../install-status`.
+- `resources/views/admin/analysis-tools/index.blade.php` — إضافات داخل عمود "الإجراءات" الموجود فقط (لا إعادة تصميم)، + استطلاع JS مضمَّن.
+- `lang/ar/app.php`, `lang/en/app.php` — 21 مفتاحًا جديدًا لكل لغة (أزرار/حالات/رسائل فشل مُرمَّزة/تسمية الأمر اليدوي).
+- `docs/PROJECT_MAP.md`, `docs/SYSTEM_ARCHITECTURE.md` — توثيق الملفات/التدفق الجديد فقط (تفاصيل في الإدخالين أنفسهما، لا تُكرَّر هنا).
+
+### القيود الملزمة المُحافَظ عليها:
+لا migration، لا seeder، لا تعديل يدوي على القاعدة، لا تعديل `.env`، لا تثبيت Composer/npm/Python/Docker/Slither فعليًا، لا تشغيل تحليل عقود، لا تغيير على Collector أو Analysis Run، لا commit ولا push، لا إعادة هيكلة واسعة، لا حزم Composer/npm جديدة، لا صلاحيات sudo/administrator، لا حذف أو تعطيل لميزة قائمة، لا تعديل PATH النظام، كل تنفيذ Process عبر array arguments فقط (لا shell string/exec/shell_exec/system/passthru)، لا تسريب stack trace أو أسرار أو PATH كامل أو خرج خام للمستخدم.
+
+### أمر تشغيل Queue Worker (موثَّق فقط — لم يُشغَّل):
+```
+php artisan queue:work
+```
+(أو المسار الكامل المستخدم سابقًا في هذا المشروع على Windows: `C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe artisan queue:work`، أو `php artisan collector:windows-worker` — نفس آلية Queue الموجودة مسبقًا، لم تُعدَّل هذه الجلسة.)
+
+### نتيجة الاختبار (صادقة — بلا ادّعاء):
+- **لا صلاحية تنفيذ PHP في بيئة الفحص المتاحة لي في هذه الجلسة** (لا `php` مثبَّت، ولا صلاحية `sudo` لتثبيته) — نفس القيد الموثَّق سابقًا في إدخالات مبكرة من هذا السجل (مثال: إدخال المرحلة 0/1، ملاحظة `VerifyCsrfToken::runningUnitTests()`). لذلك **لم يُشغَّل** `php -l`، ولا `phpunit`/`artisan test`، ولا `artisan route:list`، ولا `artisan view:clear` فعليًا من قِبلي.
+- **ما جرى فعليًا كتحقق ذاتي بديل:**
+  - فحص توازن الأقواس `{} () []` آليًا (سكربت Python، يتجاهل السلاسل النصية والتعليقات) على كل ملف PHP جديد/معدَّل (12 ملفًا) — **كلها متطابقة (OK)**.
+  - فحص توازن Blade (`@if/@endif`, `@foreach/@endforeach`, `@php/@endphp`, `@section/@endsection`, وسوم HTML `form/div/ol/li/table/...`) على الملف المعدَّل — **كلها متطابقة**.
+  - `git diff --check` — نظيف (لا أخطاء whitespace).
+  - مراجعة يدوية سطرًا-بسطر لكل ملف جديد، والتحقق من تطابق أسماء الـRoutes/الـContracts/الثوابت بين الملفات (Controller ↔ routes/web.php ↔ Blade ↔ الاختبارات).
+  - `lang/ar/app.php` و`lang/en/app.php`: تأكيد أن كل زوج مفاتيح جديد متوازن الأقواس والفواصل (21 سطرًا لكل ملف، بنفس البنية).
+- **الاختبارات الثلاثة الجديدة (28 دالة اختبار إجمالًا، تغطي كل البنود الـ20 المطلوبة) مكتوبة بالكامل ومُراجَعة يدويًا لكن لم تُشغَّل فعليًا.** يجب على المستخدم تشغيل الأوامر التالية محليًا لتأكيد النجاح الفعلي:
+  ```
+  "C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan test --filter=AnalysisToolInstall
+  "C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan test --filter=AnalysisToolRegistryTest
+  "C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan test --filter=AnalysisToolUiTest
+  "C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan route:list --name=admin.analysis-tools
+  "C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan view:clear
+  ```
+- **لم يُشغَّل تثبيت حقيقي لأي حزمة، ولا Job حقيقي، ولا Queue Worker حقيقي** — تمامًا كما طُلب صراحةً.
+
+### الأخطاء إن وجدت:
+لا يوجد أثناء التنفيذ والمراجعة الذاتية اليدوية. **لا يمكن استبعاد أخطاء وقت تشغيل حقيقية** (سلوك `Cache::lock()` الدقيق، `RefreshDatabase`، تطابق أسماء الترجمة الفعلي، إلخ) حتى تُشغَّل الأوامر أعلاه فعليًا من قِبل المستخدم — هذا القيد موثَّق بصراحة ولا يُخفى.
+
+### التالي (D3 وما بعده — غير منفَّذ في هذا الإدخال):
+تثبيت تلقائي لبقية الأدوات (SmartCheck, Solhint, Mythril كأدوات Local process أخرى بأنواع تثبيت مختلفة قد تحتاج استراتيجية جديدة في `AnalysisToolInstaller::STRATEGIES`)، ثم أدوات Docker (Securify, ConFuzzius) التي تتطلب استراتيجية تثبيت مختلفة تمامًا (لا `pip`) ولم تُصمَّم بعد. WSL/Docker Desktop نفسهما غير مطروحين للتثبيت التلقائي في أي مرحلة قريبة. زر "تشغيل اختبار" بعد التثبيت (المذكور كخيار في متطلبات D2) **لم يُضَف** لأن قدرة "تشغيل اختبار" لأداة مثبَّتة حديثًا غير موجودة بعد كميزة مستقلة — لا وعد بميزة غير منفَّذة.
+
+---
+
+## إدخال #88 — D2: إصلاح دورة حياة التثبيت العالق (حادثة إنتاج حقيقية) + مراجعة نهائية وتأكيد الاختبارات محليًا
+
+**التاريخ والوقت:** 2026-08-10
+**المرحلة:** D2 — استكمال دورة حياة التثبيت (فشل + استعادة الحالة العالقة) بعد حادثة إنتاج حقيقية، ثم مراجعة نهائية شاملة قبل الاعتماد.
+**نوع الإدخال:** تنفيذي (كود جديد) + مراجعة (Read-only) + تأكيد اختبارات فعلي من المستخدم محليًا.
+
+### الحادثة التي دفعت هذا الإدخال:
+قفل SQLite حقيقي ("database is locked") وقع أثناء كتابة `InstallAnalysisToolJob` لحالة `installing` الأولى؛ الطابور انتهى (لا صف متبقٍّ في `jobs` ولا في `failed_jobs`) لكن `analysis_tools.config['install'].status` بقي عالقًا على `pending` — الواجهة لم تعرض أي زر متابعة (لا "تثبيت" لأن حالة نشطة موجودة، ولا "إصلاح التثبيت" لأن الحالة ليست `failed`). لم يُحذف أي صف من `failed_jobs`، ولم تُعَد محاولة تثبيت حقيقية؛ المشغّل عدّل الحالة يدويًا إلى `failed` بنص عربي حر لإعادة فتح الزر.
+
+### السبب الجذري الثانوي المكتشَف أثناء التشخيص:
+النص العربي الحر الذي كتبه المشغّل يدويًا في `failure_reason` ظهر في الواجهة كرسالة عامة "فشل التثبيت لسبب غير معروف" بدل نصه الحرفي. هذا **سلوك صحيح ومقصود** — لا تُعرَض أبدًا نصوص مخزَّنة غير موثوقة كما هي — لكنه كشف عن ثغرة حقيقية: لم تكن هناك قائمة سماح مركزية لأسباب الفشل، ولم يكن هناك رمز فشل آمن مخصَّص للحالات الآلية الجديدة (فشل الـJob نفسه، أو استعادة حالة عالقة). عولجت عبر إضافة `AnalysisTool::INSTALL_FAILURE_REASONS` (قائمة سماح مركزية موحَّدة تستخدمها الواجهة) ورمزين جديدين: `job_failed` و`stale_no_active_job`.
+
+### المكوّنات الجديدة (دورة حياة كاملة، بلا Cron/جدولة، بلا migration جديدة):
+
+**1) `InstallAnalysisToolJob::failed(?Throwable $exception): void`** — المسار السريع. يستدعيها Laravel تلقائيًا كلما استُنفدت المحاولة الوحيدة (`$tries = 1`) لأي سبب: استثناء غير ملتقَط في أي نقطة من `handle()` (حتى قبل بدء أي عمل فعلي، أو أثناء كتابة حالة `installing` الأولى — نفس سيناريو الحادثة)، أو Timeout. تُعيد قراءة الأداة (fresh)، تأخذ نفس قفل `Cache::lock('analysis-tool-install-{key}')` بلا انتظار — إن كانت محاولة أخرى تملكه فعليًا الآن، تترك الحالة كما هي بدل التسابق معها — ثم تستدعي `AnalysisToolInstallFailureRecorder::recordFailureIfActive($tool, 'job_failed')`. **لا تُسجَّل رسالة الاستثناء أو Stack Trace في حالة التثبيت أبدًا** — فقط رمز الفشل الآمن `job_failed`؛ سجل النظام (`Log::error`) نفسه يُسجِّل صنف الاستثناء فقط (`$exception::class`)، بلا رسالة ولا Trace.
+
+**2) `AnalysisToolInstallFailureRecorder` (جديد، مشترك):** خدمة واحدة يستخدمها كلٌّ من `failed()` أعلاه ومسار الاستعادة أدناه — منطق "انقل بأمان إلى failed" مكتوب مرة واحدة فقط. تنقل حالة **نشطة فقط** (pending/installing/verifying) إلى failed؛ حالة installed أو failed مسبقًا **لا تُلمَس أبدًا** حتى لو وصل استدعاء متأخر (مثال: Timeout عرضي يصل بعد نجاح فعلي). الكتابة نفسها محاطة بإعادة محاولة محدودة (3 محاولات، `usleep` تصاعدي قصير) لتحمّل قفل SQLite عابر أثناء الكتابة النهائية نفسها — **بلا حلقة لا نهائية**؛ إن فشلت كل المحاولات الثلاث تُترك الحالة كما كانت (لا كتابة جزئية أو فاسدة) ليتولاها مسار الاستعادة اللاحق.
+
+**3) `AnalysisToolInstallStateRecovery` (جديد، شبكة الأمان الثانية):** تعمل فقط عند القراءة اللحظية — داخل `AnalysisToolsController::index()`/`install()`/`installStatus()` — **بلا Cron وبلا Job جدولة إضافي وبلا Worker إضافي**. تغطي بالضبط ما لا يصل إليه `failed()`: توقف عملية الـWorker بالكامل (Kill مباشر)، أو استنفاد إعادة المحاولات الثلاث في `AnalysisToolInstallFailureRecorder` نفسها. تستعيد فقط عند تحقق **الشرطين معًا**:
+- **عتبة 900 ثانية:** الحالة النشطة يجب أن يتجاوز عمرها (`started_at` إلى الآن) 900 ثانية — قيمة ثابتة أعلى بأمان من Timeout الخاص بالـJob نفسه (360 ثانية) + `retry_after` الافتراضي لاتصال الطابور `database` (90 ثانية)، بحيث لا يمكن لحالة نشطة حقيقية أن تبلغ هذا العمر دون أن يكون شيء قد تعطّل فعلًا.
+- **لا صف Queued أو Reserved مطابق:** فحص مباشر لجدول `jobs` على اتصال الطابور `database` **المُهيَّأ فعليًا** (تحقق من `config('queue.connections.database.driver')`، وليس من `queue.default` النشط حاليًا — هذا بالضبط ما كان يسبب فشل الاختبارات في أول محاولة تنفيذ، لأن `phpunit.xml` يضبط `QUEUE_CONNECTION=sync` لسبب مستقل تمامًا، فكان الفحص القديم يفترض دومًا "قد توجد مهمة" ويتجاهل الاستعلام الفعلي؛ الإصلاح لم يُضعف العتبة ولم يُزل الحماية — فقط صحّح مصدر الفحص). عند أي شك (اتصال غير قابل للتحقق، خطأ استعلام، Timestamp غير قابل للتحليل) تفترض الدالة **دائمًا** استمرار وجود محاولة حقيقية ولا تستعيد شيئًا.
+
+عند تحقق الشرطين: تأخذ نفس قفل التثبيت غير المحجوز أولًا (تحترم أي محاولة تملكه فعليًا الآن)، ثم تستدعي نفس `AnalysisToolInstallFailureRecorder` برمز `stale_no_active_job` — تُترجمه الواجهة كرسالة صريحة أن المحاولة السابقة توقفت دون اكتمال، مع زر "إصلاح التثبيت" متاحًا فورًا لإعادة المحاولة.
+
+### الملفات الجديدة (غير مذكورة في إدخال #87 — الفجوة التوثيقية التي كشفتها المراجعة النهائية، وأُغلقت بهذا الإدخال):
+- `app/Services/Analysis/AnalysisToolInstallFailureRecorder.php`
+- `app/Services/Analysis/AnalysisToolInstallStateRecovery.php`
+- `tests/Feature/InstallAnalysisToolJobFailedTest.php` (8 اختبارات — `failed()`: تحويل pending/installing/verifying إلى failed حتى لو لم يبدأ `handle()` إطلاقًا، عدم الكتابة فوق installed، عدم فعل شيء إن لم تُحاوَل عملية تثبيت من الأساس، إعادة محاولة الكتابة مرتين قبل النجاح، التوقف عند 3 محاولات دون حلقة لا نهائية، احترام قفل تملكه محاولة أخرى فعليًا)
+- `tests/Feature/AnalysisToolInstallStateRecoveryTest.php` (9 اختبارات — حالة عالقة بلا Job نشط تُستعاد، حالة عالقة مع Job Queued مطابق تُترك كما هي، Job Queued لأداة مختلفة لا يمنع الاستعادة، حالة حديثة لا تُستعاد أبدًا، installed لا تُلمَس، احترام القفل المحجوز، إعادة محاولة كتابة عابرة، ظهور زر "إصلاح التثبيت" فعليًا بعد التحميل، وسقوط سبب فشل يدوي غير معروف إلى الرسالة العامة كما هو مصمَّم)
+
+### الملفات المعدَّلة إضافيًا (ضمن نفس الإصلاح، تفاصيلها الكاملة موثَّقة زمن التنفيذ ولم تتغيّر جوهريًا لاحقًا):
+- `app/Models/AnalysisTool.php` — إضافة `INSTALL_FAILURE_REASONS` (قائمة سماح مركزية، 8 رموز: `python_not_found`, `pip_not_found`, `pip_install_failed`, `executable_discovery_failed`, `verification_failed`, `unsupported_tool`, `job_failed`, `stale_no_active_job`).
+- `app/Jobs/Analysis/InstallAnalysisToolJob.php` — إضافة `failed()` فقط (`handle()`/`run()` دون تغيير جوهري).
+- `app/Http/Controllers/Admin/AnalysisToolsController.php` — حقن `AnalysisToolInstallStateRecovery` واستدعاء `recoverIfStale()` في بداية `index()`/`install()`/`installStatus()` قبل أي قراءة/قرار.
+- `resources/views/admin/analysis-tools/index.blade.php` — استخدام `AnalysisTool::INSTALL_FAILURE_REASONS` بدل قائمة محلية سابقة، دون تغيير أي نص أو حالة عرض موجودة.
+- `lang/ar/app.php`, `lang/en/app.php` — رسالتان جديدتان لكل لغة: `analysis_tools_install_failure_job_failed`, `analysis_tools_install_failure_stale_no_active_job`.
+
+### القيود الملزمة المُحافَظ عليها (بلا تغيير عن إدخال #87):
+لا تثبيت حقيقي، لا Queue Worker حقيقي، لا إعادة محاولة تثبيت Slither فعلية، لا تعديل `.env`، لا migration/seeder، لا حذف أو تعديل صفوف `failed_jobs`، لا Commit ولا Push، لا إضعاف عتبة الـ900 ثانية أو إزالة فحص Queued/Reserved لإرضاء اختبار.
+
+### مراجعة نهائية Read-only (بعد اكتمال الكود أعلاه، قبل الاعتماد):
+راجعتُ كل ملف من `git status` (10 معدَّلة + 12 جديدة) سطرًا-بسطر بحثًا عن: مخاطر حقن أوامر، عيوب دورة حياة الطابور/التثبيت، تغييرات نطاق غير مقصودة، تسريب مسارات/مخرجات خام/أسرار، أخطاء Routes/صلاحيات/ترجمة/حالات واجهة، وتضارب بين الكود والاختبارات والتوثيق. **لم يظهر أي عيب حاجب.** العيب غير الحاجب الوحيد ذو الدلالة: هذا الإدخال نفسه — إدخال #87 لم يكن يوثّق أيًّا من مكوّنات دورة حياة الفشل/الاستعادة أعلاه رغم أنها كانت مكتملة ومُختبَرة بالفعل، وكذلك عدّادا الملفات/الاختبارات في `PROJECT_MAP.md` كانا متأخرَين عن العدد الفعلي. صُحِّح ذلك في هذا الإدخال وفي `PROJECT_MAP.md`/`SYSTEM_ARCHITECTURE.md` (تعديلات توثيقية فقط، بلا لمس أي كود).
+
+### عدد الملفات الفعلي لـD2 (مؤكَّد عبر `git status` مباشرة، لا تقدير):
+- **5 ملفات خدمة جديدة** في `app/Services/Analysis/`: `AnalysisToolInstaller.php`, `AnalysisToolInstallerContract.php`, `AnalysisToolInstallOutcome.php`, `AnalysisToolInstallFailureRecorder.php`, `AnalysisToolInstallStateRecovery.php`.
+- **Job جديد واحد:** `app/Jobs/Analysis/InstallAnalysisToolJob.php`.
+- **5 ملفات اختبار Feature جديدة:** `AnalysisToolInstallTest.php` (15)، `AnalysisToolInstallerTest.php` (7)، `InstallAnalysisToolJobTest.php` (6)، `InstallAnalysisToolJobFailedTest.php` (8)، `AnalysisToolInstallStateRecoveryTest.php` (9).
+- **ملف Support اختباري واحد:** `tests/Support/FakeAnalysisToolInstaller.php`.
+- **10 ملفات موجودة معدَّلة:** Controller، Model، AppServiceProvider، `routes/web.php`، Blade الواجهة، `lang/ar/app.php`، `lang/en/app.php`، وملفات التوثيق الثلاثة نفسها.
+
+### نتيجة الاختبار — **مؤكَّدة فعليًا من المستخدم محليًا لأول مرة** (بخلاف كل إدخالات D2 السابقة التي اعتمدت على مراجعة يدوية فقط بسبب غياب PHP في بيئة التنفيذ):
+```
+"C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan test --filter=AnalysisToolInstall
+→ مجموعة اختبارات D2: 31 passed, 90 assertions
+
+"C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan test
+→ مجموعة اختبارات المشروع الكاملة: 894 passed, 2 skipped, 4128 assertions
+```
+كما تأكَّد نجاح فحص PHP lint (`php -l` على كل ملف معدَّل/جديد) و`git diff --check` بلا أي خطأ. **هذا يُغلق رسميًا القيد الموثَّق في إدخال #87 ("لم يُشغَّل php -l ولا artisan test فعليًا") — D2 الآن مُختبَرة فعليًا لا مراجَعة يدويًا فقط.**
+
+### الخلاصة:
+D2 (تثبيت Slither بنقرة واحدة + دورة حياة فشل/استعادة كاملة) **مغلقة ومؤكَّدة**: كود مراجَع سطرًا-بسطر، 31 اختبارًا خاصًا بـD2 ناجحة (90 Assertion)، مجموعة المشروع الكاملة 894 اختبارًا ناجحًا بلا أي كسر لميزة قائمة، توثيق مُحدَّث ليعكس الكود الفعلي بالكامل. لا شيء تبقّى معلَّقًا من هذه الحادثة.
+
+### التالي:
+D3 كما هو موصوف في إدخال #87 (تثبيت بقية أدوات Local process، ثم أدوات Docker) — لم يبدأ العمل عليها بعد.
+
+---

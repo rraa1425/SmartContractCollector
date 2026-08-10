@@ -191,6 +191,75 @@ AnalysisToolRegistry::checkAvailability(tool)
   ├─ يخزّن النتيجة على model_row، لكن يتطلب refresh
   └─ status: available / missing / error
   ↓
+[D2] بديلاً عن الضبط اليدوي: زر "تثبيت" (Slither فقط حاليًا)
+  ↓
+POST /admin/analysis-tools/{tool}/install (throttle: 5/min، admin فقط)
+  ├─ AnalysisToolsController::install() يتحقق: الأداة مدعومة من AnalysisToolInstaller؟
+  │    وليس هناك تثبيت نشط (pending/installing/verifying) لنفس الأداة؟
+  ├─ يسجّل الحالة pending في analysis_tools.config['install'] (JSON، بلا migration)
+  └─ InstallAnalysisToolJob::dispatch(tool->id) — لا تنفيذ داخل الطلب نفسه
+  ↓
+Queue Worker يلتقط InstallAnalysisToolJob:
+  ├─ Cache::lock('analysis-tool-install-{key}') — يمنع تثبيتين متزامنين لنفس الأداة
+  ├─ AnalysisToolRegistry::checkAvailability(tool) — إعادة تحقق حيّة؛ إن كانت متوفرة فعلًا
+  │    ينهي الـJob بنجاح دون إعادة التثبيت (status=installed)
+  └─ وإلا: AnalysisToolInstaller::install(tool, onStageChange)
+       ├─ installing: اكتشاف Python (Windows: py -3 → python → python3،
+       │    Linux: python3 → python) + التحقق من `-m pip --version`
+       ├─ `<python> -m pip install --user slither-analyzer` (array args فقط)
+       ├─ verifying: اكتشاف مسار slither عبر `<python> -m site --user-base`
+       │    (Windows: {base}\Scripts\slither.exe، Linux: {base}/bin/slither)
+       └─ التحقق النهائي: `{path} --version` — النجاح لا يُعتمد قبل نجاح هذه الخطوة
+  ↓
+عند النجاح فقط: executable_path/last_checked_status/version/at تُحدَّث على الصف
+  (is_enabled لا يُفعَّل تلقائيًا أبدًا — قرار إداري منفصل كما في D1)
+عند الفشل: config['install'] فقط يُحدَّث (status=failed + failure_reason آمن مُرمَّز +
+  manual_command للعرض فقط) — لا شيء آخر على الصف يتغيّر
+  ↓
+واجهة /admin/analysis-tools تستطلع GET .../install-status كل 3 ثوانٍ فقط أثناء
+  pending/installing/verifying، وتتوقف فور الوصول لـinstalled أو failed
+  ↓
+[D2 — دورة حياة الفشل والاستعادة، أُضيفت بعد حادثة إنتاج حقيقية: قفل SQLite
+  "database is locked" أثناء كتابة الحالة الأولى ترك التثبيت عالقًا على pending
+  للأبد بلا أي مسار للأمام]
+  ├─ **المسار السريع — `InstallAnalysisToolJob::failed()`:** Laravel يستدعيها
+  │    تلقائيًا كلما استُنفدت المحاولة الوحيدة ($tries=1) لأي سبب — استثناء غير
+  │    ملتقَط في أي نقطة من handle() (حتى قبل بدء العمل الفعلي)، أو Timeout.
+  │    تُعيد قراءة الأداة (fresh)، تأخذ نفس قفل `Cache::lock('analysis-tool-
+  │    install-{key}')` بلا انتظار (إن كان محجوزًا لمحاولة أخرى فعلية تتركه
+  │    كما هو)، ثم تستدعي `AnalysisToolInstallFailureRecorder::
+  │    recordFailureIfActive($tool, 'job_failed')` — لا تُسجَّل رسالة/Trace
+  │    الاستثناء أبدًا في حالة التثبيت، فقط رمز الفشل الآمن `job_failed`
+  │    (رسالة الاستثناء نفسها تُسجَّل في Log::error بصنف الاستثناء فقط، بلا
+  │    Stack Trace ولا محتوى الرسالة)
+  ├─ **`AnalysisToolInstallFailureRecorder`:** خدمة مشتركة تُستخدَم من
+  │    `failed()` وأيضًا من الاستعادة أدناه — تنقل حالة نشطة فقط
+  │    (pending/installing/verifying) إلى failed؛ حالة installed أو failed
+  │    مسبقًا لا تُلمَس أبدًا حتى لو وصل استدعاء متأخر. الكتابة نفسها محاطة
+  │    بإعادة محاولة محدودة (3 محاولات، backoff قصير) لتحمّل قفل SQLite عابر
+  │    أثناء الكتابة نفسها — بلا حلقة لا نهائية؛ إن فشلت كل المحاولات، تُترك
+  │    الحالة كما هي ليتولاها مسار الاستعادة اللاحق
+  └─ **`AnalysisToolInstallStateRecovery` (شبكة الأمان الثانية، بلا Cron/
+       جدولة — تعمل فقط عند قراءة الصفحة عبر `index()`/`install()`/
+       `installStatus()`):** تغطي الحالة التي لم يصلها `failed()` إطلاقًا
+       (توقف عملية الـWorker بالكامل، أو استُنفدت إعادة محاولات الكتابة في
+       `failed()` نفسها). لا تستعيد إلا عند تحقق **كلا** الشرطين معًا:
+       1. الحالة النشطة عمرها ≥ **900 ثانية** (Threshold ثابت، أعلى بأمان من
+          Timeout الخاص بالـJob نفسه 360 ثانية + `retry_after` الافتراضي
+          للطابور 90 ثانية — لا يمكن أن تكون حالة نشطة حقيقية لا تزال قيد
+          التنفيذ بهذا العمر)
+       2. **لا يوجد صف Queued أو Reserved مطابق** لهذه الأداة تحديدًا في
+          جدول `jobs` (اتصال الطابور `database` المُهيَّأ فعليًا — فحص ثابت
+          البيئة، بلا اعتماد على `queue.default` النشط حاليًا)؛ عند أي شك
+          (اتصال غير قابل للتحقق، خطأ استعلام، Timestamp غير قابل للتحليل)
+          تفترض الدالة **دائمًا** أن هناك محاولة حقيقية قد تكون لا تزال تعمل
+          ولا تستعيد شيئًا — محافظة بتصميمها
+       عند تحقق الشرطين: تأخذ نفس قفل التثبيت غير المحجوز (`Cache::lock`)
+       أولًا (إن كان محجوزًا فعليًا الآن، تترك الحالة لمن يملك القفل)، ثم
+       تستدعي نفس `AnalysisToolInstallFailureRecorder` برمز الفشل الآمن
+       `stale_no_active_job` — والذي تُترجمه الواجهة كرسالة توضّح أن المحاولة
+       السابقة توقفت دون اكتمال وأن بإمكان الأدمن إعادة المحاولة فورًا
+  ↓
 بعد توفر الأدوات، Admin يستخدم "التحليل الأمني" في صفحة Dataset:
   ↓
 POST /collect/{dataset}/analysis-runs (throttle: 15/min)
@@ -529,7 +598,7 @@ Raw Files (.sol, abi.json, bytecode.hex, state.json)
 
 ## 13. ملاحظات معمارية نهائية
 
-1. **لا Service per Tool.** كل الأدوات تشترك في AnalysisToolRegistry + AnalysisCommandRunner + ToolRawOutputParser. إضافة أداة = إضافة row في `AnalysisToolRegistry::knownTools()` + parser match case — لا Controller جديد، لا Service جديد.
+1. **لا Service per Tool.** كل الأدوات تشترك في AnalysisToolRegistry + AnalysisCommandRunner + ToolRawOutputParser. إضافة أداة = إضافة row في `AnalysisToolRegistry::knownTools()` + parser match case — لا Controller جديد، لا Service جديد. **[D2]** نفس المبدأ في `AnalysisToolInstaller`: تعريفات التثبيت في `INSTALL_SPECS` (مصفوفة ثابتة بالكود، ليست من المستخدم أو القاعدة) + جدول استراتيجيات صغير حسب `type` بدل شرط `switch` متضخّم — إضافة أداة/طريقة تثبيت جديدة = سطر جديد في المصفوفة (+ دالة استراتيجية جديدة إن اختلفت الآلية)، لا Controller ولا Job جديد.
 2. **لا تكرار منطق تصدير.** كل تصدير (Dataset / Analysis / Merged) يعيد استخدام نفس استراتيجية stream — لا كتابة على القرص لـ CSV/JSON ما أمكن، ZIP مؤقت مع تنظيف آلي.
 3. **كل الـJobs قابلة للاستئناف.** لا حذف جزئي — إما تنجح بالكامل أو تترك سجل failed_jobs ولا تكتب حالة وسيطة. الاستثناء: RunCollectorJob يكتب `state.json` (لكنه ملف تشغيلي مؤقت لا يُحفَظ في DB).
 4. **لا مسار Windows مكتوب في أي كود.** استخدم `grep` للتحقق بعد كل تعديل برمجي مهم (المرحلة B تفعل هذا).

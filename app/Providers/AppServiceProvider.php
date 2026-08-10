@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Services\Analysis\AnalysisCommandRunner;
 use App\Services\Analysis\AnalysisCommandRunnerContract;
+use App\Services\Analysis\AnalysisToolInstaller;
+use App\Services\Analysis\AnalysisToolInstallerContract;
 use App\Services\QueueWorkerCommandRunner;
 use App\Services\QueueWorkerCommandRunnerContract;
 use App\Services\QueueWorkerUiStatusService;
@@ -34,6 +36,14 @@ class AppServiceProvider extends ServiceProvider
         // this is a sibling of QueueWorkerCommandRunner rather than a
         // literal reuse of it.
         $this->app->bind(AnalysisCommandRunnerContract::class, AnalysisCommandRunner::class);
+
+        // D2's "one-click install" seam (Slither only for now). Most
+        // tests exercise the real AnalysisToolInstaller against the
+        // already-faked AnalysisCommandRunnerContract (see
+        // tests/TestCase.php), so no real process ever runs; job-level
+        // tests that want to isolate orchestration from install detail
+        // may additionally bind tests/Support/FakeAnalysisToolInstaller.php.
+        $this->app->bind(AnalysisToolInstallerContract::class, AnalysisToolInstaller::class);
     }
 
     /**
@@ -113,6 +123,12 @@ class AppServiceProvider extends ServiceProvider
         // real (short-timeout) subprocess/docker command, keyed by user id.
         RateLimiter::for('analysis-tool-check', function (Request $request) {
             return Limit::perMinute(10)->by($request->user()?->id ?: $request->ip());
+        });
+
+        // D2 one-click install (admin-only): each request queues a real
+        // background install job (pip install), keyed by user id.
+        RateLimiter::for('analysis-tool-install', function (Request $request) {
+            return Limit::perMinute(5)->by($request->user()?->id ?: $request->ip());
         });
 
         // Dataset Release create/build/retry (admin-only): each request
