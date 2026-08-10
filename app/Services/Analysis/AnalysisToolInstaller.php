@@ -33,6 +33,25 @@ class AnalysisToolInstaller implements AnalysisToolInstallerContract
     private const INSTALL_TIMEOUT_SECONDS = 300.0;
 
     /**
+     * Fixed, one-line Python snippets that ask the *just-selected*
+     * interpreter itself for its real per-user scripts directory via the
+     * standard library (`sysconfig`), run through the same array-arguments
+     * runner as every other probe here (`<python> -c '<code>'` — never a
+     * shell string). Deliberately not `python -m site --user-base`: on a
+     * per-user Windows install, `--user-base` reports the base directory
+     * only (e.g. `...\AppData\Roaming\Python`), omitting the
+     * Python-version-specific segment (e.g. `Python313`) that pip actually
+     * installs `Scripts\` under — `sysconfig.get_path('scripts', ...)` is
+     * the only interpreter-reported value that already includes it, so no
+     * version segment is ever guessed or hardcoded here. The two fixed
+     * `scheme` names (`nt_user` / `posix_user`) are Python's own standard
+     * per-user install scheme identifiers, not machine-specific data.
+     */
+    private const SCRIPTS_DIR_PROBE_CODE_WINDOWS = "import sysconfig; print(sysconfig.get_path('scripts', scheme='nt_user'))";
+
+    private const SCRIPTS_DIR_PROBE_CODE_POSIX = "import sysconfig; print(sysconfig.get_path('scripts', scheme='posix_user'))";
+
+    /**
      * Fixed, trusted per-tool install definitions. The only place in this
      * class (or anywhere else) that names a pip package or an expected
      * executable — never sourced from the request or the analysis_tools
@@ -217,34 +236,41 @@ class AnalysisToolInstaller implements AnalysisToolInstallerContract
 
     /**
      * Discovers the real, just-installed executable path deterministically
-     * from the chosen Python environment itself (`python -m site
-     * --user-base`) — never a guessed or searched path, never one taken
-     * from a request.
+     * from the chosen Python environment itself, via `sysconfig` (see
+     * self::SCRIPTS_DIR_PROBE_CODE_WINDOWS/POSIX) — never a guessed or
+     * searched path, never one taken from a request, and never a path this
+     * class assembles from a hardcoded version folder or username. Only the
+     * fixed, configured executable name (self::INSTALL_SPECS) is appended
+     * to whatever directory the interpreter itself reports.
      *
      * @param  list<string>  $python
      */
     private function discoverExecutablePath(array $python, string $executable): ?string
     {
-        $siteResult = $this->runner->run(
-            array_merge($python, ['-m', 'site', '--user-base']),
+        $probeCode = PHP_OS_FAMILY === 'Windows'
+            ? self::SCRIPTS_DIR_PROBE_CODE_WINDOWS
+            : self::SCRIPTS_DIR_PROBE_CODE_POSIX;
+
+        $scriptsResult = $this->runner->run(
+            array_merge($python, ['-c', $probeCode]),
             base_path(),
             [],
             self::PROBE_TIMEOUT_SECONDS
         );
 
-        if (! $siteResult->ok) {
+        if (! $scriptsResult->ok) {
             return null;
         }
 
-        $userBase = trim($siteResult->output);
+        $scriptsDir = trim($scriptsResult->output);
 
-        if ($userBase === '') {
+        if ($scriptsDir === '') {
             return null;
         }
 
         return PHP_OS_FAMILY === 'Windows'
-            ? $userBase.'\\Scripts\\'.$executable.'.exe'
-            : $userBase.'/bin/'.$executable;
+            ? $scriptsDir.'\\'.$executable.'.exe'
+            : $scriptsDir.'/'.$executable;
     }
 
     /**

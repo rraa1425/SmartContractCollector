@@ -38,7 +38,7 @@ class AnalysisToolInstallerTest extends TestCase
         }
         $runner->queueResult(FakeAnalysisCommandRunner::ok("Python 3.11.4\n"));
         $runner->queueResult(FakeAnalysisCommandRunner::ok("pip 24.0\n"));
-        // pip install, site --user-base, final version check.
+        // pip install, sysconfig scripts-dir probe, final version check.
         $runner->queueResult(FakeAnalysisCommandRunner::ok());
         $runner->queueResult(FakeAnalysisCommandRunner::ok('/fake/user/base'));
         $runner->queueResult(FakeAnalysisCommandRunner::ok("Slither 0.10.0\n"));
@@ -154,29 +154,155 @@ class AnalysisToolInstallerTest extends TestCase
         ], $stages);
     }
 
-    public function test_the_executable_path_is_discovered_from_the_python_environment_itself(): void
+    public function test_the_executable_path_is_discovered_via_sysconfig_from_the_python_environment_itself(): void
     {
         $runner = app(AnalysisCommandRunnerContract::class);
 
         $runner->queueResult(FakeAnalysisCommandRunner::ok("Python 3.11.4\n"));
         $runner->queueResult(FakeAnalysisCommandRunner::ok("pip 24.0\n"));
         $runner->queueResult(FakeAnalysisCommandRunner::ok());
-        $runner->queueResult(FakeAnalysisCommandRunner::ok('FAKE_BASE'));
+        $runner->queueResult(FakeAnalysisCommandRunner::ok('FAKE_SCRIPTS_DIR'));
         $runner->queueResult(FakeAnalysisCommandRunner::ok("Slither 0.10.0\n"));
 
         $installer = app(AnalysisToolInstaller::class);
         $outcome = $installer->install($this->slitherTool());
 
-        $expected = PHP_OS_FAMILY === 'Windows' ? 'FAKE_BASE\\Scripts\\slither.exe' : 'FAKE_BASE/bin/slither';
+        // The scripts directory reported by sysconfig is used verbatim —
+        // only the fixed executable name is appended, nothing is inserted
+        // or guessed in between.
+        $expected = PHP_OS_FAMILY === 'Windows' ? 'FAKE_SCRIPTS_DIR\\slither.exe' : 'FAKE_SCRIPTS_DIR/slither';
 
         $this->assertTrue($outcome->success);
         $this->assertSame($expected, $outcome->executablePath);
+        $this->assertSame($this->expectedScriptsProbeCommand(), $runner->calls[3]['command']);
         $this->assertSame([$expected, '--version'], $runner->calls[4]['command']);
+    }
+
+    /**
+     * Regression for a confirmed real-world Windows failure: on a per-user
+     * Python 3.13 install, `python -m site --user-base` reports
+     * `C:\Users\<user>\AppData\Roaming\Python` — the base directory only,
+     * missing the `Python313` segment pip actually installed `Scripts\`
+     * under. The previous implementation appended `\Scripts\slither.exe`
+     * to that base directly, producing a path that never existed, so
+     * verification always failed even though the real install succeeded.
+     * `sysconfig.get_path('scripts', scheme=...)` is the only
+     * interpreter-reported value that already includes the version
+     * segment — this proves discoverExecutablePath() now uses that value
+     * verbatim instead of reconstructing it itself.
+     */
+    public function test_windows_scripts_directory_includes_the_python_version_segment_reported_by_sysconfig(): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            $this->markTestSkipped('Exercises the Windows-only nt_user sysconfig scheme.');
+        }
+
+        $runner = app(AnalysisCommandRunnerContract::class);
+
+        $runner->queueResult(FakeAnalysisCommandRunner::ok("Python 3.13.1\n"));
+        $runner->queueResult(FakeAnalysisCommandRunner::ok("pip 24.0\n"));
+        $runner->queueResult(FakeAnalysisCommandRunner::ok());
+
+        // The exact value confirmed from a real machine: `-m site
+        // --user-base` on this same install reports
+        // `C:\Users\...\AppData\Roaming\Python` (no version segment) — only
+        // sysconfig reports the real, version-aware Scripts directory.
+        $scriptsDir = 'C:\\Users\\abosa\\AppData\\Roaming\\Python\\Python313\\Scripts';
+        $runner->queueResult(FakeAnalysisCommandRunner::ok($scriptsDir));
+        $runner->queueResult(FakeAnalysisCommandRunner::ok("Slither 0.11.6\n"));
+
+        $installer = app(AnalysisToolInstaller::class);
+        $outcome = $installer->install($this->slitherTool());
+
+        $expectedExecutable = $scriptsDir.'\\slither.exe';
+
+        $this->assertTrue($outcome->success);
+        $this->assertSame($expectedExecutable, $outcome->executablePath);
+        $this->assertSame('Slither 0.11.6', $outcome->version);
+        $this->assertSame([$expectedExecutable, '--version'], $runner->calls[4]['command']);
+    }
+
+    /**
+     * Same discovery mechanism on Linux — a distinct scheme
+     * (`posix_user`), but the same "use the interpreter's own reported
+     * scripts directory verbatim" rule, so this is not just the Windows
+     * test with different separators.
+     */
+    public function test_linux_scripts_directory_is_resolved_via_its_own_sysconfig_scheme(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('Exercises the POSIX-only posix_user sysconfig scheme.');
+        }
+
+        $runner = app(AnalysisCommandRunnerContract::class);
+
+        $runner->queueResult(FakeAnalysisCommandRunner::ok("Python 3.11.4\n"));
+        $runner->queueResult(FakeAnalysisCommandRunner::ok("pip 24.0\n"));
+        $runner->queueResult(FakeAnalysisCommandRunner::ok());
+
+        $scriptsDir = '/home/testuser/.local/bin';
+        $runner->queueResult(FakeAnalysisCommandRunner::ok($scriptsDir));
+        $runner->queueResult(FakeAnalysisCommandRunner::ok("Slither 0.10.0\n"));
+
+        $installer = app(AnalysisToolInstaller::class);
+        $outcome = $installer->install($this->slitherTool());
+
+        $expectedExecutable = $scriptsDir.'/slither';
+
+        $this->assertTrue($outcome->success);
+        $this->assertSame($expectedExecutable, $outcome->executablePath);
+        $this->assertSame([$expectedExecutable, '--version'], $runner->calls[4]['command']);
+    }
+
+    public function test_executable_discovery_fails_safely_when_sysconfig_reports_an_empty_scripts_directory(): void
+    {
+        $runner = app(AnalysisCommandRunnerContract::class);
+
+        $runner->queueResult(FakeAnalysisCommandRunner::ok("Python 3.11.4\n"));
+        $runner->queueResult(FakeAnalysisCommandRunner::ok("pip 24.0\n"));
+        $runner->queueResult(FakeAnalysisCommandRunner::ok()); // pip install succeeds
+        $runner->queueResult(FakeAnalysisCommandRunner::ok('   ')); // sysconfig prints only whitespace
+
+        $installer = app(AnalysisToolInstaller::class);
+        $outcome = $installer->install($this->slitherTool());
+
+        $this->assertFalse($outcome->success);
+        $this->assertSame('executable_discovery_failed', $outcome->failureReason);
+        $this->assertNotNull($outcome->manualCommand);
+    }
+
+    public function test_executable_discovery_fails_safely_when_the_sysconfig_probe_itself_fails(): void
+    {
+        $runner = app(AnalysisCommandRunnerContract::class);
+
+        $runner->queueResult(FakeAnalysisCommandRunner::ok("Python 3.11.4\n"));
+        $runner->queueResult(FakeAnalysisCommandRunner::ok("pip 24.0\n"));
+        $runner->queueResult(FakeAnalysisCommandRunner::ok()); // pip install succeeds
+        $runner->queueResult(FakeAnalysisCommandRunner::failed('', 'Traceback (most recent call last)', 1)); // sysconfig probe crashes
+
+        $installer = app(AnalysisToolInstaller::class);
+        $outcome = $installer->install($this->slitherTool());
+
+        $this->assertFalse($outcome->success);
+        $this->assertSame('executable_discovery_failed', $outcome->failureReason);
     }
 
     // ---------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------
+
+    /**
+     * @return list<string>
+     */
+    private function expectedScriptsProbeCommand(): array
+    {
+        $candidate = $this->osCandidates()[0];
+        $code = PHP_OS_FAMILY === 'Windows'
+            ? "import sysconfig; print(sysconfig.get_path('scripts', scheme='nt_user'))"
+            : "import sysconfig; print(sysconfig.get_path('scripts', scheme='posix_user'))";
+
+        return array_merge([$candidate[0]], $candidate[1], ['-c', $code]);
+    }
 
     /**
      * @return list<array{0: string, 1: list<string>}>
