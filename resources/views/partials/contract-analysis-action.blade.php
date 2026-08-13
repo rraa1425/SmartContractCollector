@@ -31,7 +31,7 @@
                 @break
 
             @case('view_result')
-                <a href="{{ route('analysis-runs.show', $state['run']) }}" class="btn-secondary">
+                <a href="{{ route('contract-analysis-reports.show', $contract) }}" class="btn-secondary">
                     {{ __('app.contract_action_view_result') }}{{ $state['completed_result_count'] > 1 ? ' ('.$state['completed_result_count'].')' : '' }}
                 </a>
                 <a href="{{ route('admin.contract-analysis.create', $contract) }}" class="analysis-action-secondary">
@@ -56,7 +56,7 @@
         @endswitch
 
         @if (($state['secondary_run'] ?? null) && in_array($state['action'], ['view_status', 'continue', 'view_failure'], true))
-            <a href="{{ route('analysis-runs.show', $state['secondary_run']) }}" class="analysis-action-secondary">
+            <a href="{{ route('contract-analysis-reports.show', $contract) }}" class="analysis-action-secondary">
                 {{ __('app.contract_action_secondary_result') }}
             </a>
         @endif

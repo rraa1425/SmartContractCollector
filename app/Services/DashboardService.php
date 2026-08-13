@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\AnalysisContractRun;
 use App\Models\AnalysisRelease;
 use App\Models\AnalysisRun;
+use App\Models\AnalysisTool;
 use App\Models\ConflictQueueItem;
 use App\Models\ConsensusLabel;
 use App\Models\Contract;
@@ -11,6 +13,10 @@ use App\Models\Dataset;
 use App\Models\DatasetExport;
 use App\Models\ImportSession;
 use App\Models\MergedExport;
+use App\Models\NormalizedFinding;
+use App\Services\Analysis\ContractAnalysisStateResolver;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -46,8 +52,7 @@ class DashboardService
     public function __construct(
         private readonly CollectorService $collector,
         private readonly QueueWorkerUiStatusService $queueWorkerUi,
-    ) {
-    }
+    ) {}
 
     /**
      * @return array{
@@ -148,7 +153,7 @@ class DashboardService
      * and the spec explicitly allows building this from existing records
      * rather than adding a large new events system.
      *
-     * @return list<array{type: string, status: ?string, at: \Illuminate\Support\Carbon, label: string, url: ?string}>
+     * @return list<array{type: string, status: ?string, at: Carbon, label: string, url: ?string}>
      */
     public function recentActivity(): array
     {
@@ -428,6 +433,162 @@ class DashboardService
                 ];
             }, null),
         ];
+    }
+
+    /**
+     * A research-facing summary of the current analysis coverage. A
+     * contract/tool pair is counted once using its latest execution for the
+     * contract's current source fingerprint, so retries cannot inflate the
+     * Dashboard numbers and historical results for changed source are not
+     * presented as current evidence.
+     *
+     * @return array{
+     *     operational_tools: int,
+     *     completed_tool_results: int,
+     *     findings_total: int,
+     *     tools: list<array<string, mixed>>,
+     *     severities: list<array{name: string, count: int, percent: float}>,
+     *     categories: list<array{name: string, code: string, count: int, percent: float}>
+     * }
+     */
+    public function researchSummary(): array
+    {
+        $fallback = [
+            'operational_tools' => 0,
+            'completed_tool_results' => 0,
+            'findings_total' => 0,
+            'tools' => [],
+            'severities' => [],
+            'categories' => [],
+        ];
+
+        return $this->safeCheck(function () {
+            $toolKeys = ContractAnalysisStateResolver::OPERATIONAL_TOOL_KEYS;
+            $totalContracts = Contract::query()->count();
+            $latestCurrentIds = $this->latestCurrentAnalysisContractRunIds($toolKeys);
+
+            $executionRows = DB::table('analysis_contract_runs as contract_runs')
+                ->joinSub(clone $latestCurrentIds, 'latest_contract_runs', function ($join) {
+                    $join->on('contract_runs.id', '=', 'latest_contract_runs.id');
+                })
+                ->join('analysis_runs as runs', 'runs.id', '=', 'contract_runs.analysis_run_id')
+                ->select('runs.analysis_tool_id')
+                ->selectRaw('SUM(CASE WHEN contract_runs.status = ? THEN 1 ELSE 0 END) AS succeeded_count', [AnalysisContractRun::STATUS_SUCCEEDED])
+                ->selectRaw('SUM(CASE WHEN contract_runs.status = ? THEN 1 ELSE 0 END) AS failed_count', [AnalysisContractRun::STATUS_FAILED])
+                ->selectRaw('SUM(CASE WHEN contract_runs.status IN (?, ?) THEN 1 ELSE 0 END) AS active_count', [AnalysisContractRun::STATUS_PENDING, AnalysisContractRun::STATUS_RUNNING])
+                ->selectRaw('SUM(CASE WHEN contract_runs.status = ? THEN contract_runs.findings_count ELSE 0 END) AS findings_count', [AnalysisContractRun::STATUS_SUCCEEDED])
+                ->groupBy('runs.analysis_tool_id')
+                ->get()
+                ->keyBy('analysis_tool_id');
+
+            $toolsByKey = AnalysisTool::query()
+                ->whereIn('key', $toolKeys)
+                ->get()
+                ->keyBy('key');
+
+            $tools = collect($toolKeys)
+                ->map(function (string $key) use ($toolsByKey, $executionRows, $totalContracts) {
+                    $tool = $toolsByKey->get($key);
+
+                    if ($tool === null) {
+                        return null;
+                    }
+
+                    $execution = $executionRows->get($tool->id);
+                    $succeeded = (int) ($execution->succeeded_count ?? 0);
+
+                    return [
+                        'key' => $tool->key,
+                        'name' => $tool->name,
+                        'version' => $tool->last_checked_version,
+                        'is_ready' => $tool->is_enabled && $tool->last_checked_status === AnalysisTool::STATUS_AVAILABLE,
+                        'status' => $tool->last_checked_status,
+                        'succeeded' => $succeeded,
+                        'failed' => (int) ($execution->failed_count ?? 0),
+                        'active' => (int) ($execution->active_count ?? 0),
+                        'findings' => (int) ($execution->findings_count ?? 0),
+                        'coverage' => $totalContracts > 0
+                            ? round(min(100, ($succeeded / $totalContracts) * 100), 1)
+                            : 0.0,
+                    ];
+                })
+                ->filter()
+                ->values();
+
+            $findingBase = DB::table('normalized_findings as findings')
+                ->join('analysis_contract_runs as contract_runs', function ($join) {
+                    $join->on('contract_runs.analysis_run_id', '=', 'findings.analysis_run_id')
+                        ->on('contract_runs.contract_id', '=', 'findings.contract_id');
+                })
+                ->joinSub(clone $latestCurrentIds, 'latest_contract_runs', function ($join) {
+                    $join->on('contract_runs.id', '=', 'latest_contract_runs.id');
+                })
+                ->where('contract_runs.status', AnalysisContractRun::STATUS_SUCCEEDED);
+
+            $severityCounts = (clone $findingBase)
+                ->select('findings.severity')
+                ->selectRaw('COUNT(*) AS aggregate_count')
+                ->groupBy('findings.severity')
+                ->pluck('aggregate_count', 'findings.severity');
+
+            $findingsTotal = (int) $severityCounts->sum();
+            $severities = collect(NormalizedFinding::SEVERITIES)
+                ->map(function (string $severity) use ($severityCounts, $findingsTotal) {
+                    $count = (int) ($severityCounts[$severity] ?? 0);
+
+                    return [
+                        'name' => $severity,
+                        'count' => $count,
+                        'percent' => $findingsTotal > 0 ? round(($count / $findingsTotal) * 100, 1) : 0.0,
+                    ];
+                })
+                ->filter(fn (array $row) => $row['count'] > 0)
+                ->values()
+                ->all();
+
+            $categoryRows = (clone $findingBase)
+                ->select('findings.category_code', 'findings.category_name')
+                ->selectRaw('COUNT(*) AS aggregate_count')
+                ->groupBy('findings.category_code', 'findings.category_name')
+                ->orderByDesc('aggregate_count')
+                ->limit(5)
+                ->get();
+
+            $largestCategory = (int) ($categoryRows->max('aggregate_count') ?? 0);
+            $categories = $categoryRows->map(fn ($row) => [
+                'name' => $row->category_name,
+                'code' => $row->category_code,
+                'count' => (int) $row->aggregate_count,
+                'percent' => $largestCategory > 0 ? round(((int) $row->aggregate_count / $largestCategory) * 100, 1) : 0.0,
+            ])->all();
+
+            return [
+                'operational_tools' => $tools->where('is_ready', true)->count(),
+                'completed_tool_results' => (int) $tools->sum('succeeded'),
+                'findings_total' => $findingsTotal,
+                'tools' => $tools->all(),
+                'severities' => $severities,
+                'categories' => $categories,
+            ];
+        }, $fallback);
+    }
+
+    /**
+     * @param  list<string>  $toolKeys
+     */
+    private function latestCurrentAnalysisContractRunIds(array $toolKeys): Builder
+    {
+        return DB::table('analysis_contract_runs as contract_runs')
+            ->join('analysis_runs as runs', 'runs.id', '=', 'contract_runs.analysis_run_id')
+            ->join('analysis_tools as tools', 'tools.id', '=', 'runs.analysis_tool_id')
+            ->join('contracts', 'contracts.id', '=', 'contract_runs.contract_id')
+            ->whereIn('tools.key', $toolKeys)
+            ->where(function ($query) {
+                $query->whereNull('contract_runs.source_fingerprint')
+                    ->orWhereColumn('contract_runs.source_fingerprint', 'contracts.source_hash');
+            })
+            ->selectRaw('MAX(contract_runs.id) AS id')
+            ->groupBy('contract_runs.contract_id', 'runs.analysis_tool_id');
     }
 
     /**

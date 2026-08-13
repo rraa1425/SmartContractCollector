@@ -27,12 +27,21 @@ use Illuminate\View\View;
  */
 class ConflictQueueController extends Controller
 {
-    public function __construct(private readonly AdjudicationService $adjudications)
-    {
-    }
+    public function __construct(private readonly AdjudicationService $adjudications) {}
 
     public function index(Request $request): View
     {
+        $unresolvedStatuses = [
+            ConflictQueueItem::STATUS_OPEN,
+            ConflictQueueItem::STATUS_ASSIGNED,
+            ConflictQueueItem::STATUS_IN_REVIEW,
+        ];
+        $statusCounts = ConflictQueueItem::query()
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status')
+            ->map(fn ($total) => (int) $total);
+
         $query = ConflictQueueItem::query()
             ->with(['agreementRecord.dataset', 'agreementRecord.contract', 'assignedTo'])
             ->orderByDesc('priority');
@@ -48,7 +57,7 @@ class ConflictQueueController extends Controller
         } else {
             // Default view: unresolved items only, so a reviewer is never
             // handed the entire history to page through by default.
-            $query->whereIn('status', [ConflictQueueItem::STATUS_OPEN, ConflictQueueItem::STATUS_ASSIGNED, ConflictQueueItem::STATUS_IN_REVIEW]);
+            $query->whereIn('status', $unresolvedStatuses);
         }
 
         $tier = $request->query('tier');
@@ -64,6 +73,13 @@ class ConflictQueueController extends Controller
         return view('conflict-queue.index', [
             'items' => $items,
             'filters' => ['status' => $status, 'tier' => $tier],
+            'summary' => [
+                'total' => $statusCounts->sum(),
+                'unresolved' => $statusCounts->only($unresolvedStatuses)->sum(),
+                'unassigned' => ConflictQueueItem::query()->whereIn('status', $unresolvedStatuses)->whereNull('assigned_to')->count(),
+                'in_progress' => $statusCounts->only([ConflictQueueItem::STATUS_ASSIGNED, ConflictQueueItem::STATUS_IN_REVIEW])->sum(),
+                'resolved' => $statusCounts->get(ConflictQueueItem::STATUS_RESOLVED, 0),
+            ],
         ]);
     }
 

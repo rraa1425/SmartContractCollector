@@ -45,6 +45,13 @@ class FindingNormalizationService
         'info' => NormalizedFinding::SEVERITY_INFORMATIONAL,
         'note' => NormalizedFinding::SEVERITY_INFORMATIONAL,
         'optimization' => NormalizedFinding::SEVERITY_INFORMATIONAL,
+        // Solhint's own two real severities (see App\Services\Analysis\
+        // ToolRawOutputParser::parseSolhintOutput()) — a linter has no finer
+        // severity scale than "error"/"warning" to report, so this is a
+        // deliberately conservative two-step mapping, not a claim that every
+        // Solhint "error" is independently confirmed high-impact.
+        'error' => NormalizedFinding::SEVERITY_HIGH,
+        'warning' => NormalizedFinding::SEVERITY_MEDIUM,
     ];
 
     /**

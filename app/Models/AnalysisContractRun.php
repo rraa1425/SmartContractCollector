@@ -74,6 +74,7 @@ class AnalysisContractRun extends Model
     protected $fillable = [
         'analysis_run_id',
         'contract_id',
+        'source_fingerprint',
         'benchmark_contract_id',
         'status',
         'started_at',

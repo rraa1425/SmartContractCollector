@@ -18,6 +18,7 @@ use App\Http\Controllers\Admin\ImportSessionsController;
 use App\Http\Controllers\Admin\QueueWorkerController as AdminQueueWorkerController;
 use App\Http\Controllers\CollectorController;
 use App\Http\Controllers\ConflictQueueController;
+use App\Http\Controllers\ContractAnalysisReportController;
 use App\Http\Controllers\DatasetDocumentationController;
 use App\Http\Controllers\DatasetReleaseController;
 use App\Http\Controllers\ContractController;
@@ -127,6 +128,12 @@ Route::get('/tool-validation-reports/{report}/download.csv', [ToolValidationCont
 // starting a run is admin-gated (Admin\ContractAnalysisController /
 // Admin\DatasetAnalysisController below).
 Route::get('/analysis-runs/{run}', [AnalysisRunController::class, 'show'])->name('analysis-runs.show');
+
+// One contract's canonical cross-tool report. It aggregates the latest
+// current-source result per operational tool while each AnalysisRun remains
+// independently available below as immutable execution history.
+Route::get('/contracts/{contract}/analysis-report', [ContractAnalysisReportController::class, 'show'])
+    ->name('contract-analysis-reports.show');
 
 // Safe, read-only JSON status snapshot polled by the page above's own JS
 // only while the run is still queued/running (same public access level and

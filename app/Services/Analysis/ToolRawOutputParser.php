@@ -188,6 +188,140 @@ class ToolRawOutputParser
         return 'tool_error';
     }
 
+    /**
+     * Solhint's own real JSON schema (`--formatter json`, see
+     * App\Services\Analysis\AnalysisToolRegistry::additionalArguments()) — an
+     * ESLint-style array, one object per analyzed file: `[{"filePath": "...",
+     * "messages": [{"ruleId": "...", "severity": 1|2, "message": "...",
+     * "line": N, "column": N, "endLine": ?N, "endColumn": ?N}], "errorCount":
+     * N, "warningCount": N}, ...]` — entirely different from both the
+     * generic flat-array convention self::parse() expects and Slither's own
+     * `{"success", "results": {"detectors": [...]}}` envelope, so it gets
+     * its own dedicated method (see this class's own docblock: "one parser
+     * per tool, all converging on one shape").
+     *
+     * Unlike a process exit code (Solhint exits non-zero whenever it finds
+     * any error-severity message — the same ambiguity `--fail-none` exists
+     * to remove for Slither, see App\Jobs\Analysis\AnalyzeContractWithToolJob),
+     * successfully parsed JSON is the only signal this method trusts: a
+     * well-formed array — including an empty one — is always a successful,
+     * findings-counted run, regardless of exit code. Only stdout that
+     * cannot be parsed as the expected shape at all is ever reported as a
+     * failure, exactly like parseSlitherOutput()'s own "invalid_output"
+     * case.
+     *
+     * @return array{ok: bool, failureCategory: ?string, findings: list<array{raw_finding_key: ?string, raw_category: ?string, raw_severity: ?string, raw_message: ?string, raw_location: ?array, raw_confidence: ?string, raw_payload: array}>}
+     */
+    public function parseSolhintOutput(string $stdout): array
+    {
+        if ($this->looksTruncated($stdout)) {
+            return ['ok' => false, 'failureCategory' => 'output_overflow', 'findings' => []];
+        }
+
+        $trimmed = trim($stdout);
+
+        // Empty stdout is treated the same as an empty JSON array `[]` — a
+        // successful, zero-finding run — never a parse failure. Real
+        // Solhint always prints at least `[]` on a clean run with its own
+        // JSON formatter, but this stays defensive rather than assuming
+        // that holds for every version.
+        if ($trimmed === '') {
+            return ['ok' => true, 'failureCategory' => null, 'findings' => []];
+        }
+
+        $decoded = json_decode($trimmed, true);
+
+        if (! is_array($decoded) || ! array_is_list($decoded)) {
+            return ['ok' => false, 'failureCategory' => 'invalid_output', 'findings' => []];
+        }
+
+        $findings = [];
+
+        foreach ($decoded as $fileReport) {
+            if (! is_array($fileReport)) {
+                continue;
+            }
+
+            $filePath = $this->stringOrNull($fileReport['filePath'] ?? null);
+            $messages = is_array($fileReport['messages'] ?? null) ? $fileReport['messages'] : [];
+
+            foreach ($messages as $message) {
+                if (! is_array($message)) {
+                    continue;
+                }
+
+                $findings[] = $this->normalizeSolhintMessage($filePath, $message);
+            }
+        }
+
+        return ['ok' => true, 'failureCategory' => null, 'findings' => $findings];
+    }
+
+    /**
+     * One Solhint ESLint-style message object, translated into the same
+     * generic raw finding shape every parser in this class ultimately
+     * produces. raw_category always keeps Solhint's own rule ID verbatim
+     * (e.g. "reentrancy", "avoid-tx-origin") — taxonomy/SWC mapping is never
+     * decided here (see App\Services\Analysis\FindingNormalizationService
+     * and database/seeders/SolhintTaxonomyMappingSeeder.php).
+     *
+     * raw_finding_key is a deterministic hash of (file, rule, line, column,
+     * message) — Solhint's own JSON has no stable per-message id the way a
+     * recent Slither's `detector.id` does, so one is derived here instead;
+     * like Slither's own raw_finding_key, this is only ever a best-effort
+     * hint — the real, sole source of deduplication remains
+     * FindingNormalizationService's own normalized_fingerprint.
+     *
+     * @param  array<string, mixed>  $message
+     * @return array{raw_finding_key: ?string, raw_category: ?string, raw_severity: ?string, raw_message: ?string, raw_location: ?array, raw_confidence: ?string, raw_payload: array}
+     */
+    private function normalizeSolhintMessage(?string $filePath, array $message): array
+    {
+        $ruleId = $this->stringOrNull($message['ruleId'] ?? null);
+        $line = is_numeric($message['line'] ?? null) ? (int) $message['line'] : null;
+        $column = is_numeric($message['column'] ?? null) ? (int) $message['column'] : null;
+        $endLine = is_numeric($message['endLine'] ?? null) ? (int) $message['endLine'] : null;
+        $endColumn = is_numeric($message['endColumn'] ?? null) ? (int) $message['endColumn'] : null;
+        $rawMessage = $this->stringOrNull($message['message'] ?? null);
+
+        $location = ($filePath !== null || $line !== null) ? [
+            'file_path' => $filePath,
+            'line' => $line,
+            'line_end' => $endLine ?? $line,
+            'column' => $column,
+            'end_column' => $endColumn,
+        ] : null;
+
+        return [
+            'raw_finding_key' => hash('sha256', implode('|', [$filePath ?? '', $ruleId ?? '', $line ?? '', $column ?? '', $rawMessage ?? ''])),
+            'raw_category' => $ruleId,
+            'raw_severity' => $this->solhintSeverityLabel($message['severity'] ?? null),
+            'raw_message' => $rawMessage,
+            'raw_location' => $location,
+            'raw_confidence' => null,
+            'raw_payload' => $message,
+        ];
+    }
+
+    /**
+     * Solhint's own numeric, ESLint-style severity (0=off, 1=warning,
+     * 2=error — "off" never appears in real output, since a disabled rule
+     * simply emits no message at all) translated into the plain string
+     * vocabulary App\Services\Analysis\FindingNormalizationService::
+     * SEVERITY_MAP already understands — the one shared severity mapping
+     * every tool's raw_severity ultimately feeds, never a second,
+     * parser-local table. An unrecognized/missing severity becomes null,
+     * which that shared map already falls back to "unknown" for.
+     */
+    private function solhintSeverityLabel(mixed $severity): ?string
+    {
+        return match ($severity) {
+            2, '2' => 'error',
+            1, '1' => 'warning',
+            default => null,
+        };
+    }
+
     private function looksTruncated(string $stdout): bool
     {
         return str_ends_with($stdout, '...[truncated]');

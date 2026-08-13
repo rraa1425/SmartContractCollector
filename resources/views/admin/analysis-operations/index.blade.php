@@ -682,7 +682,7 @@
                                             </td>
                                             <td>
                                                 @if (($state['status'] ?? null) === 'completed')
-                                                    <a href="{{ route('contracts.show', $contract) }}" class="btn-secondary">
+                                                    <a href="{{ route('contract-analysis-reports.show', $contract) }}" class="btn-secondary">
                                                         {{ __('app.contract_action_view_result') }}
                                                     </a>
                                                 @elseif (($state['status'] ?? null) === 'running' && ! empty($state['running_run_id']))

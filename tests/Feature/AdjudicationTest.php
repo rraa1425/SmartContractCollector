@@ -202,9 +202,33 @@ class AdjudicationTest extends TestCase
     {
         $item = $this->makeConflictItem();
 
-        $this->get(route('conflict-queue.index'))->assertOk();
+        $this->get(route('conflict-queue.index'))
+            ->assertOk()
+            ->assertSee('data-conflict-queue-summary', false)
+            ->assertSee('data-conflict-queue-item', false)
+            ->assertSee($item->reason)
+            ->assertSee(__('app.conflict_queue_review_button'));
         $this->get(route('conflict-queue.show', $item))->assertOk();
         $this->post(route('conflict-queue.adjudicate', $item), ['decision' => 'positive', 'rationale' => 'x'])->assertRedirect(route('login'));
+    }
+
+    public function test_an_empty_conflict_queue_explains_the_review_workflow(): void
+    {
+        $this->get(route('conflict-queue.index'))
+            ->assertOk()
+            ->assertSee(__('app.conflict_queue_empty_title'))
+            ->assertSee(__('app.conflict_queue_step_detect'))
+            ->assertDontSee('<table', false);
+    }
+
+    public function test_filters_with_no_match_offer_a_reset_action(): void
+    {
+        $this->makeConflictItem();
+
+        $this->get(route('conflict-queue.index', ['status' => ConflictQueueItem::STATUS_RESOLVED]))
+            ->assertOk()
+            ->assertSee(__('app.conflict_queue_empty_filtered_title'))
+            ->assertSee(__('app.conflict_queue_filter_reset'));
     }
 
     // ---------------------------------------------------------------

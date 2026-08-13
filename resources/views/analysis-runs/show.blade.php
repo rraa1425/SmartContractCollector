@@ -73,11 +73,14 @@
                     <span>{{ __('app.analysis_run_field_contract') }}</span>
                     <span>
                         <a href="{{ route('contracts.show', $singleContract) }}">{{ $singleContract->contract_name ?: $singleContract->address }}</a>
+                        @if ($singleContract->contract_name)
+                            <span class="cell-address">{{ $singleContract->address }}</span>
+                        @endif
                     </span>
                 </li>
                 <li>
                     <span>{{ __('app.analysis_run_field_fingerprint') }}</span>
-                    <span class="cell-address">{{ $singleContract->source_hash ?: '—' }}</span>
+                    <span class="cell-address">{{ $singleContractRun->source_fingerprint ?? $singleContract->source_hash ?? '—' }}</span>
                 </li>
             @endif
             @if ($run->dataset)
@@ -92,7 +95,7 @@
             </li>
             <li>
                 <span>{{ __('app.analysis_run_field_tool_version') }}</span>
-                <span>{{ $run->tool->last_checked_version ?: '—' }}</span>
+                <span>{{ $run->tool_version ?? $run->tool->last_checked_version ?? '—' }}</span>
             </li>
             <li>
                 <span>{{ __('app.analysis_run_field_type') }}</span>

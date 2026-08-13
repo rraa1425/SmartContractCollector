@@ -181,6 +181,16 @@ class AnalysisToolsController extends Controller
             'tool' => $tool,
             'ready' => $this->registry->isReady($tool),
             'configValid' => $this->registry->hasValidConfiguration($tool),
+            // The value that will actually run (admin-configured path, this
+            // project's own node_modules/.bin, or neither) — never the raw
+            // executable_path column alone, so this page can never show
+            // "الإعداد صحيح" right above a command field that reads "غير
+            // متاح" for a tool (Solhint) that is really resolved through the
+            // project-local fallback. Docker-driven tools have no local
+            // executable to resolve at all.
+            'resolvedExecutablePath' => $tool->execution_driver === AnalysisTool::DRIVER_DOCKER
+                ? null
+                : $this->registry->resolvedExecutablePath($tool),
             'workerStatus' => app(QueueWorkerUiStatusService::class)->snapshot()['status'] ?? 'unknown',
         ]);
     }

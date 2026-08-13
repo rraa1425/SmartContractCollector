@@ -203,7 +203,7 @@
                     <tr>
                         <th>{{ __('app.analysis_tools_details_field_command') }}</th>
                         <td>
-                            {{ $tool->executable_path !== null
+                            {{ $resolvedExecutablePath !== null
                                 ? __('app.analysis_tools_details_config_condition_executable_set')
                                 : __('app.analysis_tools_details_config_condition_executable_missing') }}
                         </td>
@@ -285,7 +285,7 @@
                     </tr>
                     <tr>
                         <th>{{ __('app.analysis_tools_details_field_resolved_path') }}</th>
-                        <td>{!! $tool->executable_path !== null ? '<code>'.e($tool->executable_path).'</code>' : e(__('app.analysis_tools_details_not_available')) !!}</td>
+                        <td>{!! $resolvedExecutablePath !== null ? '<code>'.e($resolvedExecutablePath).'</code>' : e(__('app.analysis_tools_details_not_available')) !!}</td>
                     </tr>
                 @endif
                 <tr>

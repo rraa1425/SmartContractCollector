@@ -72,10 +72,15 @@ class AnalysisRunService
                 throw new AnalysisRunException(__('app.analysis_run_error_no_contracts'));
             }
 
+            $sourceFingerprints = $dataset !== null
+                ? Contract::query()->whereIn('id', $contractIds)->pluck('source_hash', 'id')
+                : collect();
+
             $run = AnalysisRun::create([
                 'dataset_id' => $dataset?->id,
                 'benchmark_dataset_id' => $benchmarkDataset?->id,
                 'analysis_tool_id' => $tool->id,
+                'tool_version' => $tool->last_checked_version,
                 'run_type' => $runType,
                 'status' => AnalysisRun::STATUS_QUEUED,
                 'requested_by' => $requestedBy?->id,
@@ -91,6 +96,7 @@ class AnalysisRunService
                 AnalysisContractRun::insert($chunk->map(fn (int $id) => [
                     'analysis_run_id' => $run->id,
                     'contract_id' => $dataset !== null ? $id : null,
+                    'source_fingerprint' => $dataset !== null ? $sourceFingerprints->get($id) : null,
                     'benchmark_contract_id' => $benchmarkDataset !== null ? $id : null,
                     'status' => AnalysisContractRun::STATUS_PENDING,
                     'findings_count' => 0,

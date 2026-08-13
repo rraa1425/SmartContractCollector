@@ -10,6 +10,7 @@ use App\Models\Dataset;
 use App\Services\Analysis\AnalysisRunService;
 use App\Services\Analysis\ContractAnalysisStateResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
@@ -165,6 +166,21 @@ class ContractAnalysisStateResolverTest extends TestCase
         $this->assertSame($olderRun->id, $state['secondary_run']->id);
     }
 
+    public function test_a_result_for_a_previous_source_fingerprint_is_not_presented_as_current(): void
+    {
+        $contract = $this->makeEligibleContract();
+        $tool = $this->makeReadySlither();
+        $run = $this->createRunFor($tool, $contract);
+        $this->markContractRunSucceeded($run);
+        $run->update(['status' => AnalysisRun::STATUS_COMPLETED, 'completed_at' => now()]);
+        $contract->update(['source_hash' => hash('sha256', 'contract UpdatedFixture {}')]);
+
+        $state = app(ContractAnalysisStateResolver::class)->resolveOne($contract->fresh());
+
+        $this->assertSame(ContractAnalysisStateResolver::ACTION_START, $state['action']);
+        $this->assertSame(0, $state['completed_result_count']);
+    }
+
     public function test_resolve_many_matches_resolve_one_for_every_contract_without_n_plus_one(): void
     {
         $tool = $this->makeReadySlither();
@@ -182,10 +198,10 @@ class ContractAnalysisStateResolverTest extends TestCase
         $this->markContractRunSucceeded($run2);
         $run2->update(['status' => AnalysisRun::STATUS_COMPLETED, 'completed_at' => now()]);
 
-        \Illuminate\Support\Facades\DB::enableQueryLog();
+        DB::enableQueryLog();
         $states = app(ContractAnalysisStateResolver::class)->resolveMany($contracts, $tool);
-        $queryCount = count(\Illuminate\Support\Facades\DB::getQueryLog());
-        \Illuminate\Support\Facades\DB::disableQueryLog();
+        $queryCount = count(DB::getQueryLog());
+        DB::disableQueryLog();
 
         // One query for every AnalysisContractRun row touching these
         // contracts (plus its eager-loaded run) — never one query per
