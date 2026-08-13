@@ -67,15 +67,16 @@ class ContractAnalysisStateResolver
     /**
      * Tool keys this application actually knows how to run against
      * Solidity source today (see App\Services\Analysis\
-     * ToolRawOutputParser::parseSlitherOutput()) — shared with
-     * App\Http\Controllers\Admin\ContractAnalysisController's tool list so
-     * a tool that is merely "enabled" in the catalogue (App\Models\
-     * AnalysisTool) but has no real adapter is never offered as if it
-     * were operational.
+     * ToolRawOutputParser::parseSlitherOutput()/parseSolhintOutput()) —
+     * shared with App\Http\Controllers\Admin\ContractAnalysisController's
+     * tool list and App\Services\Analysis\AnalysisDashboardService's
+     * Analysis Operations dashboard so a tool that is merely "enabled" in
+     * the catalogue (App\Models\AnalysisTool) but has no real adapter is
+     * never offered as if it were operational.
      *
      * @var list<string>
      */
-    public const OPERATIONAL_TOOL_KEYS = ['slither'];
+    public const OPERATIONAL_TOOL_KEYS = ['slither', 'solhint'];
 
     /**
      * Same eligibility rule as App\Http\Controllers\Admin\
@@ -165,6 +166,18 @@ class ContractAnalysisStateResolver
      */
     private function resolveFromRows(Contract $contract, Collection $rows, ?AnalysisTool $tool): array
     {
+        // Results captured for another source fingerprint are historical,
+        // not a current result for this contract. Null is retained as a
+        // legacy fallback for runs created before source snapshots existed.
+        $rows = $rows->filter(function (AnalysisContractRun $row) use ($contract) {
+            if ($row->source_fingerprint === null) {
+                return true;
+            }
+
+            return $contract->source_hash !== null
+                && hash_equals($contract->source_hash, $row->source_fingerprint);
+        })->values();
+
         $latest = $rows->first();
 
         $latestSucceeded = $rows->first(

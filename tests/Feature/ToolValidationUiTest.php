@@ -57,6 +57,17 @@ class ToolValidationUiTest extends TestCase
         $response->assertSee('Metric Test Benchmark');
     }
 
+    public function test_the_empty_index_explains_how_evaluation_data_is_created(): void
+    {
+        $response = $this->get(route('tool-validation.index'));
+
+        $response->assertOk();
+        $response->assertSee(__('app.tool_validation_empty_title'));
+        $response->assertSee(__('app.tool_validation_empty_step_import'));
+        $response->assertDontSee(route('admin.benchmarks.index'), false);
+        $response->assertDontSee('<table', false);
+    }
+
     public function test_the_show_page_displays_a_reports_metrics(): void
     {
         $benchmark = $this->makeBenchmark();
@@ -79,6 +90,12 @@ class ToolValidationUiTest extends TestCase
         $response->assertOk();
         $response->assertSee($tool->name);
         $response->assertSee('SWC-107');
+
+        $this->get(route('tool-validation.index'))
+            ->assertOk()
+            ->assertSee('data-tool-validation-comparison', false)
+            ->assertSee($tool->name)
+            ->assertSee('100%');
     }
 
     public function test_a_tool_never_shown_as_unconditionally_trustworthy(): void
@@ -101,6 +118,10 @@ class ToolValidationUiTest extends TestCase
 
         $response->assertOk();
         $response->assertSee(__('app.benchmarks_title'));
+
+        $this->actingAs($admin)->get(route('tool-validation.index'))
+            ->assertOk()
+            ->assertSee(route('admin.benchmarks.index'), false);
     }
 
     public function test_a_viewer_cannot_view_the_benchmarks_admin_page(): void
@@ -125,10 +146,10 @@ class ToolValidationUiTest extends TestCase
         $benchmark = $this->makeBenchmark();
 
         $this->withSession(['locale' => 'ar'])->get(route('tool-validation.show', $benchmark))
-            ->assertOk()->assertSee('التحقق من الأدوات');
+            ->assertOk()->assertSee(__('app.tool_validation_title', [], 'ar'));
 
         $this->withSession(['locale' => 'en'])->get(route('tool-validation.show', $benchmark))
-            ->assertOk()->assertSee('Tool Validation');
+            ->assertOk()->assertSee(__('app.tool_validation_title', [], 'en'));
     }
 
     // ---------------------------------------------------------------

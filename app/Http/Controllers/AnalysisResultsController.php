@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AnalysisTool;
+use App\Models\Dataset;
 use App\Models\NormalizedFinding;
+use App\Services\Analysis\AnalysisResultsService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
@@ -15,17 +18,43 @@ use Illuminate\View\View;
  */
 class AnalysisResultsController extends Controller
 {
+    public function __construct(
+        private readonly AnalysisResultsService $results,
+    ) {}
+
     public function index(Request $request): View
     {
-        $findings = $this->filtered($request)
-            ->with(['contract:id,address,contract_name,dataset_id', 'tool:id,name', 'rawFinding:id,analysis_contract_run_id'])
-            ->orderByDesc('id')
-            ->paginate(50)
-            ->withQueryString();
+        $tab = in_array($request->query('view'), ['contracts', 'findings'], true)
+            ? $request->query('view')
+            : 'contracts';
+
+        $contractFilters = $request->only(['q', 'dataset_id', 'tool_key', 'analysis_status', 'severity']);
+        $findingFilters = $request->only(['q', 'dataset_id', 'analysis_tool_id', 'taxonomy', 'category_code', 'severity', 'status']);
+        $overview = $tab === 'contracts' ? $this->results->contractOverview($contractFilters) : null;
+
+        $findings = $tab === 'findings'
+            ? $this->results->currentFindings($findingFilters)
+                ->with(['contract:id,address,contract_name,dataset_id', 'contract.dataset:id,name', 'tool:id,name', 'rawFinding:id,analysis_contract_run_id'])
+                ->orderByDesc('id')
+                ->paginate(50, ['*'], 'findings_page')
+                ->withQueryString()
+            : null;
 
         return view('analysis-results.index', [
+            'tab' => $tab,
+            'contracts' => $overview['contracts'] ?? null,
+            'summary' => $overview['summary'] ?? $this->results->summary(),
+            'overviewTools' => $overview['tools'] ?? collect(),
             'findings' => $findings,
-            'filters' => $request->only(['contract_id', 'analysis_tool_id', 'taxonomy', 'category_code', 'severity', 'status']),
+            'contractFilters' => $contractFilters,
+            'findingFilters' => $findingFilters,
+            'datasets' => Dataset::query()->orderByDesc('id')->get(['id', 'name']),
+            'findingTools' => $tab === 'findings'
+                ? AnalysisTool::query()->whereHas('runs')->orderBy('name')->get(['id', 'name'])
+                : collect(),
+            'taxonomies' => $tab === 'findings'
+                ? NormalizedFinding::query()->distinct()->orderBy('taxonomy')->pluck('taxonomy')
+                : collect(),
         ]);
     }
 
@@ -35,15 +64,18 @@ class AnalysisResultsController extends Controller
         fwrite($handle, "\xEF\xBB\xBF");
         fputcsv($handle, ['contract_address', 'tool', 'taxonomy', 'category_code', 'category_name', 'severity', 'file_path', 'line_start', 'line_end', 'status']);
 
-        $this->filtered($request)->with(['contract:id,address', 'tool:id,name'])->orderBy('id')->chunk(500, function ($chunk) use ($handle) {
-            foreach ($chunk as $finding) {
-                fputcsv($handle, [
-                    $finding->contract?->address, $finding->tool?->name, $finding->taxonomy,
-                    $finding->category_code, $finding->category_name, $finding->severity,
-                    $finding->file_path, $finding->line_start, $finding->line_end, $finding->status,
-                ]);
-            }
-        });
+        $this->results->currentFindings($request->only(['q', 'dataset_id', 'analysis_tool_id', 'taxonomy', 'category_code', 'severity', 'status']))
+            ->with(['contract:id,address', 'tool:id,name'])
+            ->orderBy('id')
+            ->chunk(500, function ($chunk) use ($handle) {
+                foreach ($chunk as $finding) {
+                    fputcsv($handle, [
+                        $finding->contract?->address, $finding->tool?->name, $finding->taxonomy,
+                        $finding->category_code, $finding->category_name, $finding->severity,
+                        $finding->file_path, $finding->line_start, $finding->line_end, $finding->status,
+                    ]);
+                }
+            });
 
         rewind($handle);
         $content = stream_get_contents($handle);
@@ -57,7 +89,7 @@ class AnalysisResultsController extends Controller
 
     public function exportJson(Request $request): Response
     {
-        $rows = $this->filtered($request)
+        $rows = $this->results->currentFindings($request->only(['q', 'dataset_id', 'analysis_tool_id', 'taxonomy', 'category_code', 'severity', 'status']))
             ->with(['contract:id,address', 'tool:id,name'])
             ->orderBy('id')
             ->get()
@@ -82,16 +114,5 @@ class AnalysisResultsController extends Controller
             200,
             ['Content-Type' => 'application/json', 'Content-Disposition' => 'attachment; filename="normalized_findings.json"']
         );
-    }
-
-    private function filtered(Request $request): \Illuminate\Database\Eloquent\Builder
-    {
-        return NormalizedFinding::query()
-            ->when($request->filled('contract_id'), fn ($q) => $q->where('contract_id', $request->integer('contract_id')))
-            ->when($request->filled('analysis_tool_id'), fn ($q) => $q->where('analysis_tool_id', $request->integer('analysis_tool_id')))
-            ->when($request->filled('taxonomy'), fn ($q) => $q->where('taxonomy', $request->string('taxonomy')))
-            ->when($request->filled('category_code'), fn ($q) => $q->where('category_code', $request->string('category_code')))
-            ->when($request->filled('severity'), fn ($q) => $q->where('severity', $request->string('severity')))
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')));
     }
 }

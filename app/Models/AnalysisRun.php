@@ -63,6 +63,7 @@ class AnalysisRun extends Model
         'analysis_batch_id',
         'benchmark_dataset_id',
         'analysis_tool_id',
+        'tool_version',
         'run_type',
         'status',
         'requested_by',

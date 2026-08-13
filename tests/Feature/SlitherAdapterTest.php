@@ -11,7 +11,6 @@ use App\Models\Dataset;
 use App\Models\NormalizedFinding;
 use App\Models\ToolFindingRaw;
 use App\Services\Analysis\AnalysisCommandRunnerContract;
-use App\Services\Analysis\AnalysisProcessHomeResolver;
 use App\Services\Analysis\AnalysisRunService;
 use App\Services\Analysis\AnalysisToolRegistry;
 use App\Services\Analysis\ToolRawOutputParser;
@@ -279,13 +278,14 @@ class SlitherAdapterTest extends TestCase
         // A second, duplicate-delivered invocation of the exact same job
         // (e.g. a queue redelivery) must be a no-op: the job only ever acts
         // on a contract-run whose status is still "pending".
+        // Container-resolved method call (never a fixed, manually-listed
+        // argument list) — handle()'s own dependencies are resolved by the
+        // container exactly like a real queued dispatch would, so a future
+        // constructor/method dependency addition can never silently break
+        // this direct invocation the way a fixed 4-argument call broke here
+        // when ContractFileService was added as handle()'s 5th parameter.
         $job = new AnalyzeContractWithToolJob($contractRun->id);
-        $job->handle(
-            app(AnalysisToolRegistry::class),
-            app(AnalysisCommandRunnerContract::class),
-            app(ToolRawOutputParser::class),
-            app(AnalysisProcessHomeResolver::class),
-        );
+        app()->call([$job, 'handle']);
 
         $this->assertSame(1, $contractRun->fresh()->findings_count);
         $this->assertDatabaseCount('tool_findings_raw', 1);

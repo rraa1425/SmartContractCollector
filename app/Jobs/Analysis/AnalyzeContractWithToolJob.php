@@ -6,11 +6,13 @@ use App\Exceptions\Analysis\AnalysisContractRunNotStartableException;
 use App\Models\AnalysisContractRun;
 use App\Models\AnalysisRun;
 use App\Models\AnalysisTool;
+use App\Models\Contract;
 use App\Models\ToolFindingRaw;
 use App\Services\Analysis\AnalysisCommandRunnerContract;
 use App\Services\Analysis\AnalysisProcessHomeResolver;
 use App\Services\Analysis\AnalysisToolRegistry;
 use App\Services\Analysis\ToolRawOutputParser;
+use App\Services\ContractFileService;
 use App\Support\AnalysisStoragePath;
 use App\Support\AtomicFile;
 use App\Support\DatasetStoragePath;
@@ -71,6 +73,18 @@ class AnalyzeContractWithToolJob implements ShouldQueue
      */
     private const MAX_STDERR_EXCERPT_LENGTH = 4000;
 
+    /**
+     * Bounds on resolveSolFilesInDirectory()'s own manual directory walk
+     * (benchmark contracts only — a Phase 1 dataset Contract always uses
+     * its own trusted source_files list instead, see
+     * resolveSolFilesForContract()). Comfortably above any real single
+     * contract's file count/nesting depth, so this can never turn into an
+     * unbounded scan regardless of what a benchmark ZIP contains.
+     */
+    private const MAX_SOLHINT_FILES = 200;
+
+    private const MAX_SOLHINT_SCAN_DEPTH = 12;
+
     public function __construct(public int $analysisContractRunId)
     {
     }
@@ -115,6 +129,7 @@ class AnalyzeContractWithToolJob implements ShouldQueue
         AnalysisCommandRunnerContract $runner,
         ToolRawOutputParser $parser,
         AnalysisProcessHomeResolver $homeResolver,
+        ContractFileService $fileService,
     ): void {
         if ($this->batch()?->cancelled()) {
             return;
@@ -182,7 +197,7 @@ class AnalyzeContractWithToolJob implements ShouldQueue
         $contractRun->update(['status' => AnalysisContractRun::STATUS_RUNNING, 'started_at' => now()]);
 
         try {
-            $this->process($contractRun, $run, $tool, $registry, $runner, $parser, $homeResolver);
+            $this->process($contractRun, $run, $tool, $registry, $runner, $parser, $homeResolver, $fileService);
         } catch (Throwable $e) {
             Log::error('AnalyzeContractWithToolJob: unexpected failure during analysis', [
                 'analysis_contract_run_id' => $contractRun->id,
@@ -219,6 +234,7 @@ class AnalyzeContractWithToolJob implements ShouldQueue
         AnalysisCommandRunnerContract $runner,
         ToolRawOutputParser $parser,
         AnalysisProcessHomeResolver $homeResolver,
+        ContractFileService $fileService,
     ): void {
         try {
             $source = $this->resolveSource($contractRun);
@@ -243,16 +259,49 @@ class AnalyzeContractWithToolJob implements ShouldQueue
             return;
         }
 
+        // Solhint (unlike Slither, which is simply pointed at the contract's
+        // whole source directory with `.`) requires explicit target file
+        // arguments — see resolveTargetArguments() below. A tool key with no
+        // real adapter (never Solhint/Slither) still gets the original `.`
+        // directory target unchanged.
+        $targetArguments = $this->resolveTargetArguments($tool, $contractRun, $source, $fileService);
+
+        if ($targetArguments === null) {
+            $this->finishAsFailed($contractRun, AnalysisContractRun::FAILURE_MISSING_SOURCE, null, null, '');
+
+            return;
+        }
+
         try {
-            $command = array_merge($registry->baseCommand($tool), ['.'], $registry->additionalArguments($tool));
+            // Solhint's own CLI expects its flags before the target files
+            // (`solhint --formatter json file.sol ...`); every other tool
+            // keeps the original `baseCommand + target + flags` order
+            // (Slither's `--json -`/`--fail-none` flags trail `.` — see
+            // App\Services\Analysis\AnalysisToolRegistry::additionalArguments()).
+            $command = $tool->key === 'solhint'
+                ? array_merge($registry->baseCommand($tool), $registry->additionalArguments($tool), $targetArguments)
+                : array_merge($registry->baseCommand($tool), $targetArguments, $registry->additionalArguments($tool));
         } catch (RuntimeException) {
             $this->finishAsFailed($contractRun, AnalysisContractRun::FAILURE_TOOL_ERROR, null, null, 'Tool is not configured.');
 
             return;
         }
 
+        // The HOME-derivation hint is the real, already-resolved first
+        // element of $command (see App\Services\Analysis\
+        // AnalysisToolRegistry::resolvedExecutablePath()) — never the raw
+        // $tool->executable_path column directly, since a tool with no
+        // admin-configured path (e.g. Solhint resolved from this project's
+        // own node_modules/.bin) would otherwise pass null here even
+        // though a real, different executable is about to run. Falls back
+        // to $tool->executable_path only for the docker driver, where
+        // $command[0] is "docker" itself, not a per-tool hint worth deriving
+        // HOME from.
+        $executableHint = $tool->execution_driver === AnalysisTool::DRIVER_DOCKER
+            ? $tool->executable_path
+            : ($command[0] ?? $tool->executable_path);
         $timeout = (float) ($run->config_snapshot['timeout_seconds'] ?? $tool->default_timeout_seconds);
-        $result = $runner->run($command, $source, $homeResolver->environmentOverrides([], $tool->executable_path), $timeout);
+        $result = $runner->run($command, $source, $homeResolver->environmentOverrides([], $executableHint), $timeout);
 
         $relativeOutputPath = $this->persistRawOutput($run->id, $contractRun, $result->output);
 
@@ -276,6 +325,24 @@ class AnalyzeContractWithToolJob implements ShouldQueue
         // original exit-code-based check unchanged.
         if ($tool->key === 'slither') {
             $parsed = $parser->parseSlitherOutput($result->output);
+
+            if (! $parsed['ok']) {
+                $this->finishAsFailed($contractRun, $parsed['failureCategory'] ?? AnalysisContractRun::FAILURE_TOOL_ERROR, $result->exitCode, $relativeOutputPath, $result->errorOutput, $result->durationMs);
+
+                return;
+            }
+
+            $findings = $parsed['findings'];
+        } elseif ($tool->key === 'solhint') {
+            // Solhint has no `--fail-none` equivalent (see
+            // App\Services\Analysis\AnalysisToolRegistry::additionalArguments()),
+            // so — exactly like Slither — the process exit code is never
+            // trusted here either; only App\Services\Analysis\
+            // ToolRawOutputParser::parseSolhintOutput()'s own JSON-validity
+            // check decides real success/failure. A non-zero exit with a
+            // well-formed findings array is a normal, successful lint run,
+            // never a tool failure.
+            $parsed = $parser->parseSolhintOutput($result->output);
 
             if (! $parsed['ok']) {
                 $this->finishAsFailed($contractRun, $parsed['failureCategory'] ?? AnalysisContractRun::FAILURE_TOOL_ERROR, $result->exitCode, $relativeOutputPath, $result->errorOutput, $result->durationMs);
@@ -424,6 +491,160 @@ class AnalyzeContractWithToolJob implements ShouldQueue
         }
 
         return $dir;
+    }
+
+    /**
+     * The command-line target arguments for $tool, appended around
+     * App\Services\Analysis\AnalysisToolRegistry::additionalArguments() (see
+     * process() above for the exact per-tool ordering). Every tool except
+     * Solhint keeps the original, unchanged `['.']` — the whole contract
+     * source directory, exactly as before this method existed. Solhint has
+     * no directory-scanning mode of its own; it must be given the actual
+     * `.sol` file paths, so this resolves them here instead of duplicating
+     * that logic per caller. Returns null when Solhint has no `.sol` file it
+     * can safely resolve for this contract run — the caller records that as
+     * a missing_source failure, never an empty/successful run.
+     *
+     * @return ?list<string>
+     */
+    private function resolveTargetArguments(AnalysisTool $tool, AnalysisContractRun $contractRun, string $source, ContractFileService $fileService): ?array
+    {
+        if ($tool->key !== 'solhint') {
+            return ['.'];
+        }
+
+        $files = $contractRun->contract_id !== null
+            ? $this->resolveSolFilesForContract($contractRun->contract, $source, $fileService)
+            : $this->resolveSolFilesInDirectory($source);
+
+        return $files !== [] ? $files : null;
+    }
+
+    /**
+     * Solidity source files for a Phase 1 dataset Contract — reuses
+     * App\Services\ContractFileService::resolveSourceFile(), the same
+     * already-existing, already-tested per-file resolver
+     * resources/views/contracts/show.blade.php's own source-download action
+     * uses: every path is re-validated against this exact contract's own
+     * folder (traversal + symlink-escape guarded, see that class's own
+     * docblock) — never a second, parallel safety implementation for
+     * Solhint. Only entries in $contract->source_files ending in `.sol` are
+     * ever considered (never abi.json/bytecode.hex); a registered path that
+     * fails to resolve safely is silently skipped, never fatal on its own —
+     * only an entirely empty result is treated as missing_source by the
+     * caller.
+     *
+     * @return list<string>
+     */
+    private function resolveSolFilesForContract(Contract $contract, string $source, ContractFileService $fileService): array
+    {
+        $files = [];
+
+        foreach (($contract->source_files ?? []) as $index => $relativePath) {
+            if (! is_string($relativePath) || ! str_ends_with(strtolower($relativePath), '.sol')) {
+                continue;
+            }
+
+            $absolute = $fileService->resolveSourceFile($contract, $index);
+
+            if ($absolute !== null) {
+                $files[] = $absolute;
+            }
+        }
+
+        return $files;
+    }
+
+    /**
+     * Solidity source files for a benchmark contract, which — unlike a
+     * Phase 1 Contract — has no registered source_files list, only its own
+     * directory ($source, already resolved by resolveSource() above). A
+     * bounded (self::MAX_SOLHINT_FILES/self::MAX_SOLHINT_SCAN_DEPTH), manual
+     * recursive walk that never follows a symlink (file or directory —
+     * checked with is_link() before anything else) and, as a second,
+     * independent guard, discards any entry whose own realpath() does not
+     * still land inside $source's realpath() — the same containment check
+     * App\Support\DatasetStoragePath::guard() /
+     * App\Services\ContractFileService use, applied here since no
+     * per-benchmark-contract file list exists to defer to instead. Never
+     * touches vendor/node_modules/storage — this only ever walks $source
+     * itself, the same single directory Slither's own `.` target has always
+     * been scoped to.
+     *
+     * @return list<string>
+     */
+    private function resolveSolFilesInDirectory(string $source): array
+    {
+        $realBase = realpath($source);
+
+        if ($realBase === false) {
+            return [];
+        }
+
+        $found = [];
+        $this->scanForSolFiles($source, $realBase, 0, $found);
+
+        return $found;
+    }
+
+    /**
+     * @param  list<string>  $found
+     */
+    private function scanForSolFiles(string $dir, string $realBase, int $depth, array &$found): void
+    {
+        if ($depth > self::MAX_SOLHINT_SCAN_DEPTH || count($found) >= self::MAX_SOLHINT_FILES) {
+            return;
+        }
+
+        $entries = @scandir($dir);
+
+        if ($entries === false) {
+            return;
+        }
+
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+
+            if (count($found) >= self::MAX_SOLHINT_FILES) {
+                return;
+            }
+
+            $path = $dir.DIRECTORY_SEPARATOR.$entry;
+
+            // Never follow a symlink, whether it points at a file or a
+            // directory — checked before is_dir()/is_file(), both of which
+            // themselves follow symlinks transparently.
+            if (is_link($path)) {
+                continue;
+            }
+
+            if (is_dir($path)) {
+                $this->scanForSolFiles($path, $realBase, $depth + 1, $found);
+
+                continue;
+            }
+
+            if (! is_file($path) || strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'sol') {
+                continue;
+            }
+
+            $real = realpath($path);
+
+            if ($real === false) {
+                continue;
+            }
+
+            $normalizedReal = str_replace('\\', '/', $real);
+            $normalizedBase = rtrim(str_replace('\\', '/', $realBase), '/');
+
+            if (! str_starts_with($normalizedReal.'/', $normalizedBase.'/')) {
+                continue;
+            }
+
+            $found[] = $real;
+        }
     }
 
     /**

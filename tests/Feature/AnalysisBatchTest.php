@@ -97,15 +97,26 @@ class AnalysisBatchTest extends TestCase
         $tool = $this->makeReadySlither();
 
         // The contract is not eligible (unverified) — the loop will reject
-        // it and create zero runs.
+        // it and create zero runs. This must submit scope=selected
+        // explicitly: the request omitted 'scope' before, which defaults to
+        // 'missing_only' (see App\Http\Controllers\Admin\
+        // AnalysisOperationsController::store()) — that scope ignores
+        // contract_ids entirely and re-queries the whole dataset's own
+        // ready contracts instead, which silently picked up the OTHER,
+        // genuinely-eligible contract from makeDatasetWithEligibleContracts()
+        // above and created a real run for it — a fixture bug that made
+        // this test exercise the wrong scope, not a batch-creation defect.
+        // 'selected' is the scope that actually honors contract_ids.
         $ineligible = $this->makeContractInDataset($dataset, ['verification_status' => 'Needs Review']);
 
         $this->actingAs($admin)->post(route('admin.analysis-operations.store'), [
             'dataset_id' => $dataset->id,
+            'scope' => 'selected',
             'contract_ids' => [$ineligible->id],
             'tool_ids' => [$tool->id],
         ]);
 
+        $this->assertSame(0, AnalysisRun::query()->count());
         $this->assertSame(0, AnalysisBatch::query()->count());
         $summary = session('analysis_operations_summary');
         $this->assertNull($summary['batch_id']);

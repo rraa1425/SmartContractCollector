@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AnalysisRun;
 use App\Models\BenchmarkDataset;
+use App\Models\BenchmarkLabel;
 use App\Models\ToolValidationReport;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
@@ -20,8 +21,32 @@ class ToolValidationController extends Controller
     public function index(): View
     {
         $benchmarks = BenchmarkDataset::query()->withCount('contracts')->orderBy('name')->get();
+        $latestReportIds = ToolValidationReport::query()
+            ->selectRaw('MAX(id)')
+            ->groupBy('benchmark_dataset_id', 'analysis_tool_id');
+        $reports = ToolValidationReport::query()
+            ->whereIn('id', $latestReportIds)
+            ->with([
+                'tool:id,key,name,last_checked_version',
+                'benchmarkDataset:id,name,taxonomy',
+                'run:id,tool_version,status,contracts_total,contracts_succeeded,contracts_failed',
+            ])
+            ->latest('generated_at')
+            ->get();
 
-        return view('tool-validation.index', ['benchmarks' => $benchmarks]);
+        return view('tool-validation.index', [
+            'benchmarks' => $benchmarks,
+            'reports' => $reports,
+            'reportsByBenchmark' => $reports->groupBy('benchmark_dataset_id'),
+            'summary' => [
+                'benchmarks' => $benchmarks->count(),
+                'contracts' => $benchmarks->sum('contracts_count'),
+                'labels' => BenchmarkLabel::query()->count(),
+                'tools' => $reports->pluck('analysis_tool_id')->unique()->count(),
+                'reports' => $reports->count(),
+                'latest_at' => $reports->max('generated_at'),
+            ],
+        ]);
     }
 
     public function show(BenchmarkDataset $benchmarkDataset): View

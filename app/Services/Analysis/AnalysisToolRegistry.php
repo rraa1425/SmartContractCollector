@@ -121,11 +121,84 @@ class AnalysisToolRegistry
             return ['docker', 'run', '--rm', $tool->docker_image];
         }
 
-        if ($tool->executable_path === null) {
+        $executable = $this->resolvedExecutablePath($tool);
+
+        if ($executable === null) {
             throw new RuntimeException("Analysis tool [{$tool->key}] has no executable_path configured.");
         }
 
-        return [$tool->executable_path];
+        return [$executable];
+    }
+
+    /**
+     * The single, authoritative "what will actually run" for a
+     * local-process tool — the same value used both to probe `--version`
+     * (checkLocalProcessAvailability() below) and to build the real
+     * execution command (baseCommand() above, the only thing
+     * App\Jobs\Analysis\AnalyzeContractWithToolJob ever invokes) — so a run
+     * can never detect one executable and execute a different one. Fixed
+     * precedence, in order:
+     *
+     *   1. An admin-configured, DB-stored `executable_path` (set via
+     *      "الإدارة → أدوات التحليل") — a trusted absolute path an admin
+     *      typed in, never sourced from an HTTP request. Always wins when
+     *      present, on every OS, exactly as before this method existed —
+     *      every tool other than Solhint keeps its current behavior
+     *      completely unchanged.
+     *   2. This project's own npm-installed binary under
+     *      node_modules/.bin, for the small set of tools this project ships
+     *      as an npm runtime dependency (currently only Solhint — see
+     *      package.json's "dependencies"). Built from Laravel's own
+     *      base_path() — never a hard-coded Windows drive/project root —
+     *      so the exact same code resolves correctly on a Windows
+     *      Laragon checkout and an Ubuntu deployment alike, using
+     *      PHP_OS_FAMILY (not the client's request) to pick the `.cmd`
+     *      suffix only where the shim actually needs it. Only returned
+     *      when the file genuinely exists on disk right now — an
+     *      open-source clone that has not yet run `npm ci`, or a
+     *      production host where the npm install step was skipped because
+     *      Node itself is unavailable, correctly falls through to null
+     *      below rather than pointing at a file that isn't there.
+     *   3. Neither of the above: null (the existing "misconfigured"
+     *      outcome). PATH-based discovery is never implemented as a
+     *      separate step here — an admin who wants OS PATH resolution can
+     *      already get it by setting executable_path to a bare command
+     *      name (e.g. "solhint"), which step 1 returns as-is and the
+     *      process runner resolves against PATH exactly like it always
+     *      has; this method only adds the new project-local step in
+     *      between the two behaviors that already existed.
+     */
+    public function resolvedExecutablePath(AnalysisTool $tool): ?string
+    {
+        if ($tool->executable_path !== null && $tool->executable_path !== '') {
+            return $tool->executable_path;
+        }
+
+        return $this->projectLocalExecutablePath($tool);
+    }
+
+    /**
+     * The project-local node_modules/.bin candidate for $tool, or null when
+     * this tool has no such candidate (every key except 'solhint' today) or
+     * the file does not exist on this machine. is_file() is the only
+     * filesystem check performed — never a directory scan, never a require
+     * of the package itself.
+     */
+    private function projectLocalExecutablePath(AnalysisTool $tool): ?string
+    {
+        $binaryName = match ($tool->key) {
+            'solhint' => 'solhint',
+            default => null,
+        };
+
+        if ($binaryName === null) {
+            return null;
+        }
+
+        $suffix = PHP_OS_FAMILY === 'Windows' ? '.cmd' : '';
+        $candidate = base_path('node_modules'.DIRECTORY_SEPARATOR.'.bin'.DIRECTORY_SEPARATOR.$binaryName.$suffix);
+
+        return is_file($candidate) ? $candidate : null;
     }
 
     /**
@@ -152,12 +225,25 @@ class AnalysisToolRegistry
      * ToolRawOutputParser::parseSlitherOutput() be the only source of truth
      * for real success/failure).
      *
+     * Solhint needs one flag: `--formatter json` (machine-readable output on
+     * stdout — Solhint's default formatter is human-readable text). Solhint
+     * has no `--fail-none` equivalent, so — unlike Slither — its exit code is
+     * never trusted either; App\Services\Analysis\ToolRawOutputParser::
+     * parseSolhintOutput() treats any successfully parsed JSON array
+     * (including an empty one) as a successful run regardless of exit code,
+     * for the exact same reason `--fail-none` exists for Slither (see
+     * App\Jobs\Analysis\AnalyzeContractWithToolJob, the only caller — it
+     * also appends the actual target `.sol` file paths after these flags,
+     * never `.`, since Solhint — unlike Slither — requires explicit file
+     * arguments).
+     *
      * @return list<string>
      */
     public function additionalArguments(AnalysisTool $tool): array
     {
         return match ($tool->key) {
             'slither' => ['--json', '-', '--fail-none'],
+            'solhint' => ['--formatter', 'json'],
             default => [],
         };
     }
@@ -217,7 +303,9 @@ class AnalysisToolRegistry
      */
     private function checkLocalProcessAvailability(AnalysisTool $tool): array
     {
-        if ($tool->executable_path === null) {
+        $executable = $this->resolvedExecutablePath($tool);
+
+        if ($executable === null) {
             return ['status' => AnalysisTool::STATUS_MISCONFIGURED, 'version' => null];
         }
 
@@ -225,15 +313,15 @@ class AnalysisToolRegistry
             // No documented way to check this tool's version — a plain
             // on-disk existence check is the most this registry will ever
             // assert without actually running the tool.
-            $status = is_file($tool->executable_path) ? AnalysisTool::STATUS_AVAILABLE : AnalysisTool::STATUS_UNKNOWN;
+            $status = is_file($executable) ? AnalysisTool::STATUS_AVAILABLE : AnalysisTool::STATUS_UNKNOWN;
 
             return ['status' => $status, 'version' => null];
         }
 
         $result = $this->runner->run(
-            [$tool->executable_path, $tool->version_command],
+            [$executable, $tool->version_command],
             base_path(),
-            $this->homeResolver->environmentOverrides([], $tool->executable_path),
+            $this->homeResolver->environmentOverrides([], $executable),
             10.0
         );
 
@@ -286,7 +374,7 @@ class AnalysisToolRegistry
     {
         return $tool->execution_driver === AnalysisTool::DRIVER_DOCKER
             ? $tool->docker_image !== null
-            : $tool->executable_path !== null;
+            : $this->resolvedExecutablePath($tool) !== null;
     }
 
     /**

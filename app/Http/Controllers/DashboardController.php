@@ -21,8 +21,7 @@ class DashboardController extends Controller
     public function __construct(
         private readonly DashboardService $dashboard,
         private readonly ExportService $exportService,
-    ) {
-    }
+    ) {}
 
     /**
      * Available to any signed-in, active user (enforced here the same way
@@ -55,6 +54,7 @@ class DashboardController extends Controller
             'latestDatasetCanExport' => $latestDataset !== null && $this->exportService->isExportable($latestDataset),
             'contractDistribution' => $this->dashboard->contractDistribution(),
             'analysisSummary' => $this->dashboard->analysisSummary(),
+            'researchSummary' => $this->dashboard->researchSummary(),
             'lastUpdatedAt' => $latestOperation['at'] ?? now(),
         ]);
     }

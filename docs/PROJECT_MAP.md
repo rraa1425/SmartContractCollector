@@ -164,11 +164,11 @@ SmartContractCollector/
 - `ImportSessionController.php` — استيراد ZIP دفعات
 - `LogsController.php` — السجلات
 - `QueueWorkerController.php` — تشغيل/تثبيت Queue Worker على Windows
-- `ToolValidationController.php` — `/tool-validation` (Precision/Recall/F1)
-- `ConflictQueueController.php` — قائمة النزاعات + assign/adjudicate
-- `AnalysisResultsController.php` — نتائج التحليل
+- `ToolValidationController.php` — `/tool-validation` (ملخص Benchmarks ومقارنة أحدث Precision/Recall/F1 لكل أداة)
+- `ConflictQueueController.php` — ملخص النزاعات وفلاترها + عرض الأدلة + assign/adjudicate
+- `AnalysisResultsController.php` — نتائج التحليل: ملخص عقدي افتراضي + تبويب النتائج الأمنية المطبّعة الحالية + تصديرها
 - `AnalysisRunController.php` — حالة/نتائج Run واحد (`show`، عام) + خرج خام
-- `DashboardController.php` — الصفحة الرئيسية بعد الدخول
+- `DashboardController.php` — الصفحة الرئيسية البحثية بعد الدخول (المؤشرات، تغطية الأدوات، الخطورة، الفئات، وحالة التشغيل الثانوية)
 - `AccountController.php` — الحساب الشخصي
 - `JoinController.php` — رابط الانضمام بالـToken
 - `Auth/LoginController.php` — تسجيل الدخول
@@ -268,7 +268,7 @@ SmartContractCollector/
 - `QualityReportService.php` — كتابة quality_report.json (atomic)
 - `SystemSettingsService.php` — تخزين encrypted للإعدادات السرية
 - `VerificationReportService.php` — التحقق من شروط الجاهزية
-- `DashboardService.php` — تجميع بيانات الصفحة الرئيسية
+- `DashboardService.php` — تجميع بيانات الصفحة الرئيسية، بما فيها أحدث نتيجة حالية لكل (عقد، أداة) دون تضخيم إعادة التشغيل
 
 ### Analysis/ (20)
 - `AnalysisToolRegistry.php` — المنصة الوحيدة لتعريف الأدوات (Slither, SmartCheck, Solhint, Mythril, Securify, ConFuzzius)
@@ -276,6 +276,7 @@ SmartContractCollector/
 - `AnalysisToolInstallFailureRecorder.php` (D2) — نقل حالة تثبيت نشطة (pending/installing/verifying) إلى failed بأمان فقط، مع إعادة قراءة الأداة (fresh) والتحقق أنها لا تزال في حالة نشطة قبل الكتابة، وإعادة محاولة الكتابة نفسها 3 مرات (backoff قصير) لتحمّل قفل SQLite عابر دون تكرار لا نهائي — يستخدمها كلٌّ من `InstallAnalysisToolJob::failed()` و`AnalysisToolInstallStateRecovery`
 - `AnalysisToolInstallStateRecovery.php` (D2) — شبكة أمان ثانية تعمل عند القراءة فقط (بلا Cron/جدولة): تحوّل حالة تثبيت نشطة عالقة إلى failed (برمز `stale_no_active_job`) فقط إن تجاوز عمرها 900 ثانية **و** لم يعد لها صف في `jobs` table (لا Queued ولا Reserved) — انظر تفاصيل الحادثة والإصلاح في `PROGRESS_LOG.md` إدخال #88
 - `AnalysisRunService.php` — orchestrator لتحليل Dataset كامل
+- `AnalysisResultsService.php` — إسقاط صفحة النتائج: أحدث تنفيذ حالي لكل (عقد، أداة)، التغطية والحالات والنتائج المطبّعة دون تكرار المحاولات التاريخية
 - `AnalysisReportService.php` — توليد تقرير التحليل
 - `AnalysisReleaseService.php` — بناء إصدار التحليل
 - `AnalysisReleaseFingerprintService.php` — fingerprint لإصدار التحليل
@@ -469,10 +470,10 @@ SmartContractCollector/
 |------------|------------|
 | `welcome.blade.php` | صفحة Laravel الافتراضية (غير مستخدمة بعد إقامة Results) |
 | `about.blade.php` | صفحة حول |
-| `layouts/app.blade.php` | Layout ثنائي اللغة (RTL/LTR) — Include القائمة الجانبية + Banner Queue Worker |
+| `layouts/app.blade.php` | Layout ثنائي اللغة (RTL/LTR) — قائمة جانبية مقسمة إلى البيانات، التحليل، التقييم البحثي، المخرجات، وإدارة النظام المقيّدة بالمدير + Banner Queue Worker |
 | `partials/` | Banner حالة Queue Worker + Status card + عناصر مكررة |
 | `placeholders/` | صفحات قديمة (verify, export قديم) — بعضها استُبدل، يُنظف لاحقًا |
-| `dashboard/` | قابلة لإعادة الاستخدام |
+| `dashboard/` | لوحة المشروع البحثية: رحلة النظام، KPIs، تغطية Slither/Solhint، توزيع النتائج، مخرجات التقييم، والتشغيل |
 | `auth/` | login (بريد + كلمة مرور) |
 | `account/` | الحساب الشخصي |
 | `admin/` | الصفحات الإدارية (settings, members, analysis-tools, benchmarks, datasets, import-sessions) |
@@ -482,8 +483,8 @@ SmartContractCollector/
 | `export/` | تصدير + دمج |
 | `verify/` | التحقق |
 | `analysis-results/` | نتائج التحليل |
-| `tool-validation/` | مقاييس التحقق من الأداة |
-| `conflict-queue/` | قائمة النزاعات |
+| `tool-validation/` | ملخص Benchmarks ومقارنة مقاييس تقييم الأدوات |
+| `conflict-queue/` | ملخص النزاعات، تصويت الأدوات، ومسار المراجعة البشرية |
 | `import-sessions/` | عرض جلسة الاستيراد |
 | `logs/` | السجلات |
 
