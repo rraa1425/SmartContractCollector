@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Contract;
+use App\Services\Analysis\ContractAnalysisStateResolver;
 use App\Services\ContractFileService;
 use App\Support\ContractMetadataFields;
 use Illuminate\Http\Request;
@@ -21,8 +22,10 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class ContractController extends Controller
 {
-    public function __construct(private readonly ContractFileService $files)
-    {
+    public function __construct(
+        private readonly ContractFileService $files,
+        private readonly ContractAnalysisStateResolver $analysisState,
+    ) {
     }
 
     public function show(Contract $contract, Request $request): View
@@ -42,6 +45,8 @@ class ContractController extends Controller
             default => 'report_missing',
         };
 
+        $isActiveAdminForAnalysis = auth()->check() && auth()->user()->isActiveAdmin();
+
         return view('contracts.show', [
             'contract' => $contract,
             'dataset' => $contract->dataset,
@@ -52,6 +57,8 @@ class ContractController extends Controller
             'bytecode' => $this->files->bytecodePreview($contract),
             'verificationKey' => $verificationKey,
             'balanceEth' => $contract->balance_wei !== null ? ContractMetadataFields::weiToEth($contract->balance_wei) : null,
+            'isActiveAdminForAnalysis' => $isActiveAdminForAnalysis,
+            'analysisState' => $isActiveAdminForAnalysis ? $this->analysisState->resolveOne($contract) : null,
         ]);
     }
 

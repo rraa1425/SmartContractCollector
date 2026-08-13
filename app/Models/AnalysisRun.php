@@ -20,9 +20,21 @@ class AnalysisRun extends Model
     public const TYPE_RETRY_FAILED = 'retry_failed';
 
     /**
+     * A run created from "تحليل العقد" on the verification report / contract
+     * details page — always exactly one contract (contracts_total = 1),
+     * always targets that contract's own Dataset (dataset_id set, never
+     * benchmark_dataset_id). Reuses the exact same AnalysisRun/
+     * AnalysisContractRun/AnalyzeContractWithToolJob/FinalizeAnalysisRunJob
+     * pipeline as TYPE_FULL_AUDIT — only the contract-selection step differs
+     * (see App\Services\Analysis\AnalysisRunService::createRun()'s
+     * $onlyContract parameter).
+     */
+    public const TYPE_SINGLE_CONTRACT = 'single_contract';
+
+    /**
      * @var list<string>
      */
-    public const TYPES = [self::TYPE_BENCHMARK, self::TYPE_FULL_AUDIT, self::TYPE_RETRY_FAILED];
+    public const TYPES = [self::TYPE_BENCHMARK, self::TYPE_FULL_AUDIT, self::TYPE_RETRY_FAILED, self::TYPE_SINGLE_CONTRACT];
 
     public const STATUS_DRAFT = 'draft';
 
@@ -48,6 +60,7 @@ class AnalysisRun extends Model
 
     protected $fillable = [
         'dataset_id',
+        'analysis_batch_id',
         'benchmark_dataset_id',
         'analysis_tool_id',
         'run_type',
@@ -84,6 +97,17 @@ class AnalysisRun extends Model
     public function dataset(): BelongsTo
     {
         return $this->belongsTo(Dataset::class);
+    }
+
+    /**
+     * The "عمليات التحليل" batch this run was grouped under, if any — null
+     * for every run created outside App\Http\Controllers\Admin\
+     * AnalysisOperationsController::store() (see App\Models\AnalysisBatch's
+     * own docblock).
+     */
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(AnalysisBatch::class, 'analysis_batch_id');
     }
 
     public function benchmarkDataset(): BelongsTo

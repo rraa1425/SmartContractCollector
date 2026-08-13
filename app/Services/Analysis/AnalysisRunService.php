@@ -38,6 +38,7 @@ class AnalysisRunService
         ?BenchmarkDataset $benchmarkDataset,
         ?User $requestedBy,
         ?int $timeoutSeconds = null,
+        ?Contract $onlyContract = null,
     ): AnalysisRun {
         if (! $tool->is_enabled) {
             throw new AnalysisRunException(__('app.analysis_run_error_tool_disabled'));
@@ -47,12 +48,25 @@ class AnalysisRunService
             throw new AnalysisRunException(__('app.analysis_run_error_invalid_target'));
         }
 
-        $this->assertNoActiveRun($tool, $runType, $dataset, $benchmarkDataset);
+        // $onlyContract ("تحليل العقد" — see App\Http\Controllers\Admin\
+        // ContractAnalysisController) always targets exactly one contract
+        // within $dataset — never a BenchmarkDataset, and the contract must
+        // genuinely belong to $dataset (never trusted from a request alone;
+        // the caller resolves both via route model binding, but this is
+        // re-asserted here since this method is the single place a run is
+        // ever created).
+        if ($onlyContract !== null && ($dataset === null || $onlyContract->dataset_id !== $dataset->id)) {
+            throw new AnalysisRunException(__('app.analysis_run_error_invalid_target'));
+        }
 
-        return DB::transaction(function () use ($tool, $runType, $dataset, $benchmarkDataset, $requestedBy, $timeoutSeconds) {
-            $contractIds = $dataset !== null
-                ? Contract::query()->where('dataset_id', $dataset->id)->pluck('id')
-                : BenchmarkContract::query()->where('benchmark_dataset_id', $benchmarkDataset->id)->pluck('id');
+        $this->assertNoActiveRun($tool, $runType, $dataset, $benchmarkDataset, $onlyContract);
+
+        return DB::transaction(function () use ($tool, $runType, $dataset, $benchmarkDataset, $requestedBy, $timeoutSeconds, $onlyContract) {
+            $contractIds = match (true) {
+                $onlyContract !== null => collect([$onlyContract->id]),
+                $dataset !== null => Contract::query()->where('dataset_id', $dataset->id)->pluck('id'),
+                default => BenchmarkContract::query()->where('benchmark_dataset_id', $benchmarkDataset->id)->pluck('id'),
+            };
 
             if ($contractIds->isEmpty()) {
                 throw new AnalysisRunException(__('app.analysis_run_error_no_contracts'));
@@ -92,6 +106,38 @@ class AnalysisRunService
     public function dispatch(AnalysisRun $run): void
     {
         DispatchAnalysisRunJob::dispatch($run->id);
+    }
+
+    /**
+     * The active (queued/running) single-contract run for ($tool,
+     * $contract), if any — used by App\Http\Controllers\Admin\
+     * ContractAnalysisController to show "متابعة التحليل" instead of
+     * "تحليل العقد" when one is already in flight, and by
+     * App\Services\Analysis\AnalysisRunService::assertNoActiveRun() 's
+     * caller-facing counterpart (read-only, never itself a guard).
+     */
+    public function activeRunForContract(AnalysisTool $tool, Contract $contract): ?AnalysisRun
+    {
+        return AnalysisRun::query()
+            ->where('analysis_tool_id', $tool->id)
+            ->whereIn('status', AnalysisRun::ACTIVE_STATUSES)
+            ->whereHas('contractRuns', fn ($query) => $query->where('contract_id', $contract->id))
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * The most recent run (any status) for ($tool, $contract) — used by the
+     * start-analysis page to show a link to a just-finished/failed run
+     * instead of only ever offering a fresh "تحليل العقد".
+     */
+    public function latestRunForContract(AnalysisTool $tool, Contract $contract): ?AnalysisRun
+    {
+        return AnalysisRun::query()
+            ->where('analysis_tool_id', $tool->id)
+            ->whereHas('contractRuns', fn ($query) => $query->where('contract_id', $contract->id))
+            ->latest('id')
+            ->first();
     }
 
     /**
@@ -156,8 +202,30 @@ class AnalysisRunService
         $this->dispatch($run);
     }
 
-    private function assertNoActiveRun(AnalysisTool $tool, string $runType, ?Dataset $dataset, ?BenchmarkDataset $benchmarkDataset): void
+    private function assertNoActiveRun(AnalysisTool $tool, string $runType, ?Dataset $dataset, ?BenchmarkDataset $benchmarkDataset, ?Contract $onlyContract = null): void
     {
+        // Single-contract runs are scoped to the exact contract, not the
+        // whole dataset: a dataset can have many contracts, each with its
+        // own independent "تحليل العقد" run, so the plain (tool, run_type,
+        // dataset) check below would incorrectly block a second *different*
+        // contract's run. Joins through analysis_contract_runs (never a new
+        // column) to find any still-active run whose sole target is this
+        // contract for this tool — active-run status lives on AnalysisRun,
+        // never inferred from AnalysisContractRun alone.
+        if ($onlyContract !== null) {
+            $activeForContract = AnalysisRun::query()
+                ->where('analysis_tool_id', $tool->id)
+                ->whereIn('status', AnalysisRun::ACTIVE_STATUSES)
+                ->whereHas('contractRuns', fn ($query) => $query->where('contract_id', $onlyContract->id))
+                ->exists();
+
+            if ($activeForContract) {
+                throw new AnalysisRunException(__('app.analysis_run_error_duplicate_active'));
+            }
+
+            return;
+        }
+
         $activeExists = AnalysisRun::query()
             ->where('analysis_tool_id', $tool->id)
             ->where('run_type', $runType)

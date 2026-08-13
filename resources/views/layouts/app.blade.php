@@ -58,6 +58,15 @@
                     <span class="nav-label">{{ __('app.nav_tool_validation') }}</span>
                 </a>
 
+                @if (auth()->check() && auth()->user()->isAdmin())
+                    <a href="{{ route('admin.analysis-operations.index') }}" class="nav-link {{ request()->routeIs('admin.analysis-operations.*') ? 'active' : '' }}">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><path d="M7.5 11v9"/><path d="M16.5 11v4"/><circle cx="16.5" cy="17.5" r="2.5"/></svg>
+                        </span>
+                        <span class="nav-label">{{ __('app.nav_analysis_operations') }}</span>
+                    </a>
+                @endif
+
                 <a href="{{ route('analysis-results.index') }}" class="nav-link {{ request()->routeIs('analysis-results.*') ? 'active' : '' }}">
                     <span class="nav-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="M6 15l4-4 3 3 5-6"/></svg>

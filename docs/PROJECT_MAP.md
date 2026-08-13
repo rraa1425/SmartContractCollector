@@ -114,6 +114,7 @@ SmartContractCollector/
 | الاستيراد | POST/GET | `/import-sessions/...` | `import-sessions.*` | عام (`throttle:import-session-upload` على الرفع) |
 | التحقق | GET | `/verify`, `/verify/{dataset}` | `verify.index`, `verify.show` | عام |
 | التحققق من الأدوات | GET | `/tool-validation`, `/tool-validation/{benchmarkDataset}`, `/tool-validation-reports/{report}/download.{csv,json}` | `tool-validation.*` | عام |
+| حالة/نتائج Run واحد | GET | `/analysis-runs/{run}` | `analysis-runs.show` | عام |
 | خرج خام لعقد | GET | `/analysis-contract-runs/{contractRun}/raw` | `analysis-contract-runs.download-raw` | عام |
 | نتائج التحليل | GET | `/analysis-results`, `/analysis-results/export.{csv,json}` | `analysis-results.*` | عام |
 | قائمة النزاعات | GET | `/conflict-queue`, `/conflict-queue/{item}` | `conflict-queue.index`, `.show` | عام |
@@ -133,6 +134,7 @@ SmartContractCollector/
 | حالة تثبيت أداة (قراءة فقط) | GET | `/admin/analysis-tools/{tool}/install-status` | `admin.analysis-tools.install-status` | `admin` |
 | استيراد Benchmark | POST | `/admin/benchmarks`, `/admin/benchmarks/{bd}/validate` | `admin.benchmarks.*` | `admin` + throttle |
 | بدء/إلغاء/إعادة/استئناف تحليل | POST | `/collect/{dataset}/analysis-runs`, `/analysis-runs/{run}/{cancel\|retry\|resume}` | `dataset-analysis.*` | `admin` + throttle |
+| تحليل عقد واحد ("تحليل العقد") | GET/POST | `/contracts/{contract}/analyze` | `admin.contract-analysis.create`, `.store` | `admin` + `throttle:analysis-run-start` |
 | إعادة توليد Quality Report | POST | `/admin/datasets/{dataset}/quality-report/regenerate` | `admin.datasets.quality-report.regenerate` | `admin` |
 | إصدارات Dataset (create/retry) | POST | `/collect/{dataset}/releases`, `/dataset-releases/{release}/retry` | `dataset-releases.store`, `.retry` | `admin` + throttle |
 | إصدارات التحليل (create/retry) | POST | `/collect/{dataset}/analysis-releases`, `/analysis-releases/{release}/retry` | `analysis-releases.*` | `admin` + throttle |
@@ -164,13 +166,14 @@ SmartContractCollector/
 - `QueueWorkerController.php` — تشغيل/تثبيت Queue Worker على Windows
 - `ToolValidationController.php` — `/tool-validation` (Precision/Recall/F1)
 - `ConflictQueueController.php` — قائمة النزاعات + assign/adjudicate
-- `AnalysisResultsController.php`, `AnalysisRunController.php` — نتائج التحليل + خرج خام
+- `AnalysisResultsController.php` — نتائج التحليل
+- `AnalysisRunController.php` — حالة/نتائج Run واحد (`show`، عام) + خرج خام
 - `DashboardController.php` — الصفحة الرئيسية بعد الدخول
 - `AccountController.php` — الحساب الشخصي
 - `JoinController.php` — رابط الانضمام بالـToken
 - `Auth/LoginController.php` — تسجيل الدخول
 
-### Admin (تحت `Admin/`) — 8
+### Admin (تحت `Admin/`) — 9
 - `DashboardController.php` — لوحة الأدمن
 - `DatasetsController.php` — الحذف النهائي للمجموعات
 - `SettingsController.php` — إعدادات النظام (Python, collector_path, etherscan key)
@@ -178,7 +181,8 @@ SmartContractCollector/
 - `ImportSessionsController.php` — حذف/إعادة إرسال Preview
 - `AnalysisToolsController.php` — قائمة الأدوات + فحص التوفر + (D2) تثبيت Slither التلقائي عبر Queue + قراءة حالة التثبيت
 - `BenchmarkDatasetsController.php` — استيراد Benchmark + تشغيل تحقق
-- `DatasetAnalysisController.php` — بدء/إلغاء/إعادة/استئناف تحليل Dataset
+- `DatasetAnalysisController.php` — بدء/إلغاء/إعادة/استئناف تحليل Dataset (كامل)
+- `ContractAnalysisController.php` — "تحليل العقد": بدء تحليل عقد واحد فقط (`create`/`store`)، يعيد استخدام `AnalysisRunService::createRun()`'s `$onlyContract`
 
 ### Controller مجرد
 - `Controller.php` (يرجع لـ Laravel base)

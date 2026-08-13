@@ -15,14 +15,24 @@ use Tests\TestCase;
  * QueueWorkerController, App\Services\QueueWorkerUiStatusService::
  * adminDiagnostics(), resources/views/admin/queue-worker/index.blade.php).
  *
- * This page is READ-ONLY on its own — its two buttons submit to the exact
- * same POST /queue-worker/start and POST /queue-worker/install routes
- * already covered end-to-end by QueueWorkerUiTest, so this file does not
- * re-test start()/install() from scratch. It instead covers what is new
- * here: the admin-only page itself, the diagnostics it displays, that
- * Recovery (install()) still never double-starts or stops a running
- * worker when triggered from this page's context, and that nothing here
- * ever hardcodes this project's own path.
+ * This page is READ-ONLY on its own. "تشغيل Queue Worker" submits to the
+ * exact same POST /queue-worker/start route already covered end-to-end by
+ * QueueWorkerUiTest, so this file does not re-test start() from scratch.
+ *
+ * "إعادة إنشاء إعدادات Queue Worker" ("Recovery" below) has its own
+ * dedicated route/action (POST /admin/queue-worker/recreate — App\Http\
+ * Controllers\Admin\QueueWorkerController::recreate() / App\Services\
+ * QueueWorkerUiStatusService::recreateConfiguration()), deliberately
+ * separate from POST /queue-worker/install: install() ALSO backs the
+ * general-access "تثبيت وتشغيل Queue Worker" button elsewhere (/collect,
+ * the shared banner), whose established install-then-start behavior is
+ * unchanged and still covered by QueueWorkerUiTest. The "recovery_action_*"
+ * tests below call route('queue-worker.install') directly to prove
+ * install()'s own STOPPED/MISSING repair branches are unaffected by this
+ * split; see QueueWorkerRecreateTest.php for the admin-only recreate()
+ * action's own coverage (never starts the worker, verifies the Scheduled
+ * Task's action by reading it back from Windows before ever reporting
+ * success).
  */
 class QueueWorkerAdminTest extends TestCase
 {
@@ -270,14 +280,20 @@ class QueueWorkerAdminTest extends TestCase
     }
 
     // -----------------------------------------------------------------
-    // Recovery (install()) reused as-is from this page's context: still
-    // self-healing, still never touches a genuinely running worker.
+    // install()'s own STOPPED/MISSING repair branches, exercised directly
+    // via route('queue-worker.install') — still self-healing, still never
+    // touches a genuinely running worker. No longer what this admin page's
+    // own "إعادة إنشاء إعدادات Queue Worker" button triggers (see
+    // QueueWorkerRecreateTest.php for that), but install() itself, and the
+    // general-access "تثبيت وتشغيل Queue Worker" button elsewhere that
+    // still relies on this exact behavior, are both unchanged.
     // -----------------------------------------------------------------
 
     /**
-     * Missing run-worker.bat => the Recovery action (install()) creates
-     * it — the exact same recovery this page's "إعادة إنشاء إعدادات
-     * Queue Worker" button triggers, with no new/duplicate service code.
+     * Missing run-worker.bat => install()'s repair path creates it — kept
+     * here to prove install() itself (still used by the general-access
+     * "تثبيت وتشغيل Queue Worker" button elsewhere) is unaffected by the
+     * admin recreate() split.
      */
     public function test_recovery_action_creates_a_missing_run_worker_bat_file(): void
     {
@@ -405,6 +421,16 @@ class QueueWorkerAdminTest extends TestCase
     // The shared modal partial is included by this page too
     // -----------------------------------------------------------------
 
+    /**
+     * The shared modal partial is still @include-d on this page (it is a
+     * @once partial reused elsewhere, e.g. /collect's own install() form),
+     * even though nothing on THIS page triggers it any more — see the next
+     * test. The Recovery button now posts to its own dedicated route
+     * (App\Http\Controllers\Admin\QueueWorkerController::recreate()) as a
+     * plain, non-AJAX form, precisely because that action never makes the
+     * worker "healthy" and so does not fit the modal's poll-until-healthy
+     * assumption.
+     */
     public function test_admin_page_includes_the_shared_queue_worker_modal(): void
     {
         $this->setOs('windows');
@@ -415,9 +441,27 @@ class QueueWorkerAdminTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('id="queueWorkerModal"', false);
-        // The Recovery form is what still carries this class — install()
-        // is the one action here that still touches the Scheduled Task.
-        $response->assertSee('queue-worker-action-form', false);
+    }
+
+    /**
+     * The Recovery ("إعادة إنشاء إعدادات Queue Worker") button posts to
+     * its own dedicated admin-only route — a plain form submit, not the
+     * shared AJAX-modal action class, and never the same route as the
+     * general-access "تثبيت وتشغيل Queue Worker" button (POST
+     * /queue-worker/install), which is expected to keep starting the
+     * worker afterward and must not be affected by this change.
+     */
+    public function test_admin_page_recovery_button_posts_to_its_own_dedicated_route(): void
+    {
+        $this->setOs('windows');
+        $this->fakeRunner()->queueResult(FakeQueueWorkerCommandRunner::ok("Status:               Ready\r\n"));
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        $response = $this->actingAs($admin)->get(route('admin.queue-worker.index'));
+
+        $response->assertOk();
+        $response->assertSee(route('admin.queue-worker.recreate'), false);
+        $response->assertDontSee('queue-worker-action-form', false);
     }
 
     /**

@@ -97,6 +97,21 @@
         @endif
     </div>
 
+    @if ($isActiveAdminForAnalysis)
+        <div class="summary-card">
+            @if ($eligibleContractCount > 0)
+                <a href="{{ route('admin.analysis-operations.index', ['dataset_id' => $dataset->id, 'select' => 'eligible']) }}" class="btn-primary">
+                    {{ __('app.verify_analyze_ready_button') }} ({{ $eligibleContractCount }})
+                </a>
+            @else
+                <span class="btn-secondary" aria-disabled="true" style="pointer-events:none; opacity:.6;">
+                    {{ __('app.verify_analyze_ready_button') }}
+                </span>
+                <p class="form-hint">{{ __('app.verify_analyze_ready_none_notice') }}</p>
+            @endif
+        </div>
+    @endif
+
     <div class="table-card">
         <h3>{{ __('app.verify_contracts_title') }}</h3>
         <div class="table-scroll">
@@ -119,10 +134,13 @@
                             <td>{{ $contract->category ?: '—' }}</td>
                             <td>{{ $contract->network ?: '—' }}</td>
                             <td>{{ $contract->verification_status ?: '—' }}</td>
-                            <td>
+                            <td class="analysis-tools-actions">
                                 <a href="{{ route('contracts.show', $contract) }}" class="btn-secondary">
                                     {{ __('app.logs_action_view') }}
                                 </a>
+                                @if ($isActiveAdminForAnalysis)
+                                    @include('partials.contract-analysis-action', ['contract' => $contract, 'state' => $analysisStates[$contract->id]])
+                                @endif
                             </td>
                         </tr>
                     @empty

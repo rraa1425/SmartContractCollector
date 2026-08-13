@@ -14,9 +14,14 @@
                     <a href="{{ route('results.index') }}">&larr; {{ __('app.contract_back_to_results') }}</a>
                 </p>
             </div>
-            <span class="status-badge" data-status="{{ $verificationKey }}">
-                {{ __('app.verify_status_'.$verificationKey) }}
-            </span>
+            <div>
+                <span class="status-badge" data-status="{{ $verificationKey }}">
+                    {{ __('app.verify_status_'.$verificationKey) }}
+                </span>
+                @if ($isActiveAdminForAnalysis)
+                    @include('partials.contract-analysis-action', ['contract' => $contract, 'state' => $analysisState])
+                @endif
+            </div>
         </div>
 
         <div class="summary-card">

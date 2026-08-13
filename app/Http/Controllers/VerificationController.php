@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Dataset;
+use App\Services\Analysis\ContractAnalysisStateResolver;
 use App\Services\VerificationReportService;
 use Illuminate\View\View;
 
@@ -15,8 +16,10 @@ use Illuminate\View\View;
  */
 class VerificationController extends Controller
 {
-    public function __construct(private readonly VerificationReportService $reports)
-    {
+    public function __construct(
+        private readonly VerificationReportService $reports,
+        private readonly ContractAnalysisStateResolver $analysisState,
+    ) {
     }
 
     /**
@@ -68,10 +71,23 @@ class VerificationController extends Controller
         $report = $this->reports->summarize($dataset->id);
         $contracts = $dataset->contracts()->orderBy('contract_name')->get();
 
+        // Every contract's analysis action, resolved in one batched pass
+        // (see App\Services\Analysis\ContractAnalysisStateResolver) — never
+        // one query per row. Only computed for an active admin: viewing
+        // results is public here, but the action buttons this powers are
+        // admin-only (see partials.contract-analysis-action), so a guest
+        // or member request skips the extra queries entirely.
+        $isActiveAdminForAnalysis = auth()->check() && auth()->user()->isActiveAdmin();
+        $analysisStates = $isActiveAdminForAnalysis ? $this->analysisState->resolveMany($contracts) : [];
+        $eligibleContractCount = collect($analysisStates)->where('eligible', true)->count();
+
         return view('verify.show', [
             'dataset' => $dataset,
             'report' => $report,
             'contracts' => $contracts,
+            'isActiveAdminForAnalysis' => $isActiveAdminForAnalysis,
+            'analysisStates' => $analysisStates,
+            'eligibleContractCount' => $eligibleContractCount,
         ]);
     }
 }
