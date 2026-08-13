@@ -15,7 +15,7 @@ class SystemSettingsService
      * throws immediately — this is what prevents a controller or request
      * from ever persisting an arbitrary, user-supplied setting name.
      */
-    public const ALLOWED_KEYS = ['collector_python', 'collector_path', 'etherscan_api_key'];
+    public const ALLOWED_KEYS = ['collector_python', 'collector_path', 'etherscan_api_key', 'PYTHONUSERBASE'];
 
     /**
      * Keys whose value is encrypted at rest via Crypt::encryptString().

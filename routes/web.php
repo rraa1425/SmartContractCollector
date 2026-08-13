@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Controllers\Admin\AnalysisOperationsController;
 use App\Http\Controllers\Admin\AnalysisToolsController;
 use App\Http\Controllers\Admin\BenchmarkDatasetsController;
+use App\Http\Controllers\Admin\ContractAnalysisController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DatasetAnalysisController;
 use App\Http\Controllers\AnalysisReleaseController;
@@ -119,6 +121,22 @@ Route::get('/tool-validation/{benchmarkDataset}', [ToolValidationController::cla
 Route::get('/tool-validation-reports/{report}/download.json', [ToolValidationController::class, 'downloadJson'])->name('tool-validation.download-json');
 Route::get('/tool-validation-reports/{report}/download.csv', [ToolValidationController::class, 'downloadCsv'])->name('tool-validation.download-csv');
 
+// One AnalysisRun's status/results page ("حالة التحليل" — reached from
+// "تحليل العقد" on /verify/{dataset} and /contracts/{contract}, and from the
+// Dataset "التحليل الأمني" tab) — same public access level as above; only
+// starting a run is admin-gated (Admin\ContractAnalysisController /
+// Admin\DatasetAnalysisController below).
+Route::get('/analysis-runs/{run}', [AnalysisRunController::class, 'show'])->name('analysis-runs.show');
+
+// Safe, read-only JSON status snapshot polled by the page above's own JS
+// only while the run is still queued/running (same public access level and
+// same fields already shown on the page — never anything more; see
+// AnalysisRunController::status()). Same convention as GET /collect/
+// {dataset}/status and GET /import-sessions/{importSession}/status: a
+// plain unauthenticated GET, no throttle, since it is a pure read scoped by
+// route model binding.
+Route::get('/analysis-runs/{run}/status', [AnalysisRunController::class, 'status'])->name('analysis-runs.status');
+
 // Raw tool output for one contract-run — same public access level as above.
 Route::get('/analysis-contract-runs/{contractRun}/raw', [AnalysisRunController::class, 'downloadRawOutput'])->name('analysis-contract-runs.download-raw');
 
@@ -212,12 +230,17 @@ Route::middleware('admin')->group(function () {
     Route::put('/admin/settings', [SettingsController::class, 'update'])->name('admin.settings.update');
 
     // "إدارة Queue Worker" — read-only diagnostics only (App\Services\
-    // QueueWorkerUiStatusService::adminDiagnostics()). Its two action
-    // buttons submit to the existing POST /queue-worker/start and POST
-    // /queue-worker/install routes above (same controller/service the
-    // /collect page already uses) — no duplicate start/recovery route
-    // here, see App\Http\Controllers\Admin\QueueWorkerController.
+    // QueueWorkerUiStatusService::adminDiagnostics()). "تشغيل Queue Worker"
+    // submits to the existing POST /queue-worker/start route above (same
+    // controller/service the /collect page already uses). "إعادة إنشاء
+    // إعدادات Queue Worker" has its own dedicated action below — see
+    // App\Http\Controllers\Admin\QueueWorkerController::recreate() — kept
+    // separate from POST /queue-worker/install specifically so it never
+    // starts the worker, unlike that route's other, general-access button.
     Route::get('/admin/queue-worker', [AdminQueueWorkerController::class, 'index'])->name('admin.queue-worker.index');
+    Route::post('/admin/queue-worker/recreate', [AdminQueueWorkerController::class, 'recreate'])
+        ->middleware('throttle:queue-worker-recreate')
+        ->name('admin.queue-worker.recreate');
 
     Route::get('/admin/members', [MembersController::class, 'index'])->name('admin.members.index');
     Route::put('/admin/members/{user}/password', [MembersController::class, 'resetPassword'])->name('admin.members.password.reset');
@@ -256,9 +279,44 @@ Route::middleware('admin')->group(function () {
     // version command, never an actual analysis — see
     // App\Services\Analysis\AnalysisToolRegistry.
     Route::get('/admin/analysis-tools', [AnalysisToolsController::class, 'index'])->name('admin.analysis-tools.index');
+
+    // "بيئة تشغيل أدوات التحليل" — a single allow-listed PYTHONUSERBASE
+    // override for Python-based analysis subprocesses only (see
+    // App\Services\SystemSettingsService::ALLOWED_KEYS and
+    // App\Services\Analysis\AnalysisProcessHomeResolver). Never touches
+    // .env or this process's own environment — see
+    // Admin\AnalysisToolsController::updateEnvironment().
+    Route::put('/admin/analysis-tools/environment', [AnalysisToolsController::class, 'updateEnvironment'])
+        ->name('admin.analysis-tools.environment.update');
+
     Route::post('/admin/analysis-tools/{tool}/check', [AnalysisToolsController::class, 'checkAvailability'])
         ->middleware('throttle:analysis-tool-check')
         ->name('admin.analysis-tools.check');
+
+    // Generic "التفاصيل" diagnostics page — one shared view for every
+    // registered tool (never a per-tool Blade file). GET performs no
+    // process execution at all (pure read of already-persisted/trusted
+    // config and last-check state); recheck reuses the exact same
+    // AnalysisToolRegistry::checkAvailability() probe as the existing
+    // "فحص التوفر" button above (same rate limiter, same safe
+    // version-only command — never a full analysis). See
+    // Admin\AnalysisToolsController::details()/recheck().
+    Route::get('/admin/analysis-tools/{tool}/details', [AnalysisToolsController::class, 'details'])
+        ->name('admin.analysis-tools.details');
+    Route::post('/admin/analysis-tools/{tool}/recheck', [AnalysisToolsController::class, 'recheck'])
+        ->middleware('throttle:analysis-tool-check')
+        ->name('admin.analysis-tools.recheck');
+
+    // Generic enable/disable action — the request may only ever change
+    // this row's is_enabled column (strictly validated boolean). Enabling
+    // always re-runs the same trusted AnalysisToolRegistry::
+    // checkAvailability() probe first and only takes effect if it comes
+    // back available; see Admin\AnalysisToolsController::activation().
+    // Shares the same throttle as check/recheck since enabling can also
+    // spawn a real (short-timeout) subprocess.
+    Route::post('/admin/analysis-tools/{tool}/activation', [AnalysisToolsController::class, 'activation'])
+        ->middleware('throttle:analysis-tool-check')
+        ->name('admin.analysis-tools.activation');
 
     // D2 — real, automatic one-click install (Slither only for now). The
     // POST only ever queues App\Jobs\Analysis\InstallAnalysisToolJob; the
@@ -298,6 +356,64 @@ Route::middleware('admin')->group(function () {
     Route::post('/analysis-runs/{run}/resume', [DatasetAnalysisController::class, 'resume'])
         ->middleware('throttle:analysis-run-start')
         ->name('dataset-analysis.resume');
+
+    // "تحليل العقد" — the single-contract entry point from /verify/{dataset}
+    // and /contracts/{contract}: creates and dispatches exactly one
+    // AnalysisRun scoped to one contract, reusing the same pipeline as
+    // dataset-analysis.* above (see App\Services\Analysis\AnalysisRunService
+    // ::createRun()'s $onlyContract parameter). Same admin-only, same
+    // throttle as starting any other analysis run.
+    Route::get('/contracts/{contract}/analyze', [ContractAnalysisController::class, 'create'])
+        ->name('admin.contract-analysis.create');
+    Route::post('/contracts/{contract}/analyze', [ContractAnalysisController::class, 'store'])
+        ->middleware('throttle:analysis-run-start')
+        ->name('admin.contract-analysis.store');
+
+    // "عمليات التحليل" — the central select-contracts/select-tool(s)/start
+    // page ("بدء تحليل جديد" tab). GET never creates or modifies anything
+    // (see Admin\AnalysisOperationsController::index()); POST reuses the
+    // exact same AnalysisRunService::createRun()/dispatch() pipeline as
+    // "تحليل العقد" above, looped per (contract, tool) — same admin-only,
+    // same throttle as every other analysis-starting route. Every run this
+    // creates is grouped into one App\Models\AnalysisBatch row (unless zero
+    // runs were created) — see AnalysisOperationsController::store()'s own
+    // docblock and the "العمليات الجماعية"/"تفاصيل العملية" tab routes
+    // below.
+    Route::get('/analysis-operations', [AnalysisOperationsController::class, 'index'])
+        ->name('admin.analysis-operations.index');
+    Route::post('/analysis-operations', [AnalysisOperationsController::class, 'store'])
+        ->middleware('throttle:analysis-run-start')
+        ->name('admin.analysis-operations.store');
+    Route::get('/analysis-operations/eligible-contract-ids', [AnalysisOperationsController::class, 'eligibleContractIds'])
+        ->name('admin.analysis-operations.eligible-contract-ids');
+
+    // Read-only progress snapshot for the selected Dataset's own opened-
+    // detail section (the live "تقدم تحليل العقود" card polled every 3
+    // seconds — see AnalysisOperationsController::progress()'s own
+    // docblock). Dataset-scoped (never a batch id in the URL) because the
+    // page itself only ever knows the Dataset it has open, not any batch
+    // id — the controller resolves the latest App\Models\AnalysisBatch for
+    // that Dataset itself. Purely a read, same admin-only access level as
+    // the rest of this group; never writes to the database, session, or
+    // cache.
+    Route::get('/analysis-operations/progress', [AnalysisOperationsController::class, 'progress'])
+        ->name('admin.analysis-operations.progress');
+
+    // "العمليات الجماعية" tab — persistent, paginated App\Models\
+    // AnalysisBatch history (every batch store() above created). Purely a
+    // read, same admin-only access level as the rest of this group.
+    Route::get('/analysis-operations/batches', [AnalysisOperationsController::class, 'batches'])
+        ->name('admin.analysis-operations.batches.index');
+
+    // "تفاصيل العملية" tab — one batch's own paginated run list plus its
+    // live-derived progress, and the read-only JSON snapshot its page polls
+    // every 3 seconds while still active (see AnalysisOperationsController::
+    // batchStatus()). Route-model-bound by {batch} — no separate dataset
+    // scoping needed, same as every other admin-only route in this group.
+    Route::get('/analysis-operations/batches/{batch}', [AnalysisOperationsController::class, 'batchShow'])
+        ->name('admin.analysis-operations.batches.show');
+    Route::get('/analysis-operations/batches/{batch}/status', [AnalysisOperationsController::class, 'batchStatus'])
+        ->name('admin.analysis-operations.batches.status');
 
     // Explicit quality_report.json regeneration — the only action that ever
     // rewrites the file on disk outside of a completed collection/import run

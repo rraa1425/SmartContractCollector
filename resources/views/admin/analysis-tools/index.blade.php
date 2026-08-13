@@ -11,14 +11,45 @@
     </div>
 
     @if (session('status') === 'availability-checked')
-        <p class="form-success">{{ __('app.analysis_tools_checked_flash') }}</p>
+        <p class="form-success">{{ session('checked_tool_message', __('app.analysis_tools_checked_flash')) }}</p>
     @elseif (session('status') === 'install-queued')
         <p class="form-success">{{ __('app.analysis_tools_install_queued_flash', ['tool' => session('install_queued_tool_name')]) }}</p>
     @elseif (session('status') === 'install-already-active')
         <p class="form-success">{{ __('app.analysis_tools_install_already_active_flash') }}</p>
     @elseif (session('status') === 'install-unsupported')
         <p class="form-success">{{ __('app.analysis_tools_install_unsupported_flash') }}</p>
+    @elseif (session('status') === 'tool-enabled')
+        <p class="form-success">{{ __('app.analysis_tools_activation_enabled_flash') }}</p>
+    @elseif (session('status') === 'tool-disabled')
+        <p class="form-success">{{ __('app.analysis_tools_activation_disabled_flash') }}</p>
+    @elseif (session('status') === 'environment-updated')
+        <p class="form-success">{{ __('app.analysis_tools_environment_saved') }}</p>
     @endif
+
+    @error('activation')
+        <p class="form-error">{{ $message }}</p>
+    @enderror
+
+    <div class="placeholder-card settings-card">
+        <h3>{{ __('app.analysis_tools_environment_title') }}</h3>
+        <p class="page-description">{{ __('app.analysis_tools_environment_description') }}</p>
+
+        <form method="POST" action="{{ route('admin.analysis-tools.environment.update') }}" class="collect-form">
+            @csrf
+            @method('PUT')
+
+            <label class="form-field">
+                <span>{{ __('app.analysis_tools_environment_pythonuserbase_label') }}</span>
+                <input type="text" name="python_userbase" value="{{ old('python_userbase', $pythonUserBase) }}" maxlength="500">
+                <p class="settings-current-value">{{ __('app.analysis_tools_environment_pythonuserbase_hint') }}</p>
+                @error('python_userbase')
+                    <span class="form-error">{{ $message }}</span>
+                @enderror
+            </label>
+
+            <button type="submit" class="btn-primary">{{ __('app.analysis_tools_environment_submit') }}</button>
+        </form>
+    </div>
 
     <style>
         /* Actions column (D2 formatting-only tweak): the check-availability
@@ -44,9 +75,24 @@
                 flex-wrap: wrap;
             }
         }
+        /* §8 RTL/responsive table cleanup: keys/versions/driver names render
+           LTR (stable direction) even inside the RTL page, and action
+           buttons/badges get breathing room instead of sticking together. */
+        .analysis-tools-actions {
+            row-gap: 6px;
+        }
+        .analysis-tools-actions > * {
+            margin-inline-end: 4px;
+        }
+        table code {
+            direction: ltr;
+            unicode-bidi: plaintext;
+            overflow-wrap: anywhere;
+        }
     </style>
 
     <div class="table-card">
+        <div class="table-scroll">
         <table>
             <thead>
                 <tr>
@@ -55,33 +101,66 @@
                     <th>{{ __('app.analysis_tools_col_type') }}</th>
                     <th>{{ __('app.analysis_tools_col_driver') }}</th>
                     <th>{{ __('app.analysis_tools_col_version') }}</th>
-                    <th>{{ __('app.analysis_tools_col_status') }}</th>
+                    <th>{{ __('app.analysis_tools_col_availability') }}</th>
+                    <th>{{ __('app.analysis_tools_col_activation') }}</th>
+                    <th>{{ __('app.analysis_tools_col_readiness') }}</th>
                     <th>{{ __('app.analysis_tools_col_timeout') }}</th>
-                    <th>{{ __('app.analysis_tools_col_enabled') }}</th>
                     <th class="analysis-tools-col-actions">{{ __('app.analysis_tools_col_actions') }}</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach ($tools as $tool)
+                    @php
+                        // The ONLY sources of truth for these three columns —
+                        // never re-derived independently, so this row can
+                        // never show a state that contradicts the details
+                        // page's own reading of the same tool.
+                        $toolReady = $registry->isReady($tool);
+                    @endphp
                     <tr data-analysis-tool-row data-tool-key="{{ $tool->key }}">
                         <td>{{ $tool->name }}</td>
                         <td>{{ __('app.analysis_tools_group_'.$tool->group_key) }}</td>
                         <td>{{ __('app.analysis_tools_type_'.$tool->tool_type) }}</td>
-                        <td>{{ __('app.analysis_tools_driver_'.$tool->execution_driver) }}</td>
-                        <td>{{ $tool->last_checked_version ?? '—' }}</td>
+                        <td><code>{{ __('app.analysis_tools_driver_'.$tool->execution_driver) }}</code></td>
+                        <td>{!! $tool->last_checked_version !== null ? '<code>'.e($tool->last_checked_version).'</code>' : '—' !!}</td>
                         <td>
                             <span class="status-badge" data-status="{{ $tool->last_checked_status }}">
                                 {{ __('app.analysis_tools_status_'.$tool->last_checked_status) }}
                             </span>
                         </td>
+                        <td>
+                            <span class="status-badge" data-status="{{ $tool->is_enabled ? 'enabled' : 'disabled' }}">
+                                {{ $tool->is_enabled ? __('app.analysis_tools_enabled_yes') : __('app.analysis_tools_enabled_no') }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="status-badge" data-status="{{ $toolReady ? 'ready' : 'not-ready' }}">
+                                {{ $toolReady ? __('app.analysis_tools_details_ready_yes') : __('app.analysis_tools_details_ready_no') }}
+                            </span>
+                        </td>
                         <td>{{ $tool->default_timeout_seconds }}s</td>
-                        <td>{{ $tool->is_enabled ? __('app.analysis_tools_enabled_yes') : __('app.analysis_tools_enabled_no') }}</td>
                         <td>
                             <div class="analysis-tools-actions">
+                            <a href="{{ route('admin.analysis-tools.details', $tool) }}" class="btn-secondary">{{ __('app.analysis_tools_details_action') }}</a>
                             <form method="POST" action="{{ route('admin.analysis-tools.check', $tool) }}">
                                 @csrf
                                 <button type="submit" class="btn-secondary">{{ __('app.analysis_tools_check_button') }}</button>
                             </form>
+
+                            @if ($tool->is_enabled)
+                                <form method="POST" action="{{ route('admin.analysis-tools.activation', $tool) }}"
+                                      data-confirm="{{ __('app.analysis_tools_activation_disable_confirm') }}">
+                                    @csrf
+                                    <input type="hidden" name="enabled" value="0">
+                                    <button type="submit" class="btn-secondary">{{ __('app.analysis_tools_activation_disable_button') }}</button>
+                                </form>
+                            @else
+                                <form method="POST" action="{{ route('admin.analysis-tools.activation', $tool) }}">
+                                    @csrf
+                                    <input type="hidden" name="enabled" value="1">
+                                    <button type="submit" class="btn-primary">{{ __('app.analysis_tools_activation_enable_button') }}</button>
+                                </form>
+                            @endif
 
                             @if ($installer->supports($tool))
                                 @php
@@ -147,7 +226,22 @@
                 @endforeach
             </tbody>
         </table>
+        </div>
     </div>
+
+    <script>
+        // Same confirm-before-submit convention already used elsewhere in
+        // this admin area (see resources/views/collect/show.blade.php) —
+        // only forms carrying data-confirm are affected.
+        document.addEventListener('submit', function (event) {
+            var form = event.target;
+            if (form.matches('form[data-confirm]')) {
+                if (!window.confirm(form.getAttribute('data-confirm'))) {
+                    event.preventDefault();
+                }
+            }
+        });
+    </script>
 
     @php
         // Only emit the polling script (and thus the literal

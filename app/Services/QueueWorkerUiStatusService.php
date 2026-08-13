@@ -292,6 +292,211 @@ class QueueWorkerUiStatusService
     }
 
     /**
+     * Windows-only "إعادة إنشاء إعدادات Queue Worker" — the admin page's
+     * dedicated repair/recreate action (App\Http\Controllers\Admin\
+     * QueueWorkerController::recreate()), deliberately separate from
+     * install() above: install() also backs the general-access "تثبيت
+     * وتشغيل Queue Worker" button (POST /queue-worker/install, used on
+     * /collect and the shared banner), whose established behavior is to
+     * start the worker afterward — that must stay unchanged. This method
+     * repairs/verifies the Scheduled Task's configuration ONLY and never
+     * calls `schtasks /Run`, regardless of the resulting state.
+     *
+     * Root cause this exists to fix: the Scheduled Task can end up
+     * pointing at a stale .bat from a previous project location/name
+     * (e.g. an old `C:\...\rj14\...\run-worker.bat`) after the project
+     * folder moved or was renamed. The previous single recovery path
+     * (still used by install() above, see ensureTaskTrPointsToBat())
+     * trusted `schtasks /Change`'s own zero exit code as proof the task
+     * was actually updated — a real, observed Windows quirk is that
+     * `/Change /TR` can report success without the Action genuinely
+     * changing. This method never trusts a command's exit code alone:
+     *
+     *   1. Regenerate run-worker.bat for the CURRENT project (App\Services\
+     *      QueueWorkerInstaller — base_path()/storage_path() only, never a
+     *      hardcoded path).
+     *   2. Unconditionally run `schtasks /Create /TN <configured name> /TR
+     *      <new .bat> /SC ONLOGON /RL LIMITED /F`. `/F` replaces an
+     *      existing task of the exact same name outright — no separate
+     *      `/Delete` step is needed (or safer: a delete-then-create would
+     *      leave a window where the task briefly would not exist at all if
+     *      creation then failed). Only ever the one exact, configured task
+     *      name (config('queue_worker_ui.windows_task_name')) — never a
+     *      request-supplied name, never any other Scheduled Task.
+     *   3. ALWAYS read the task's action back afterward via a fresh
+     *      `schtasks /Query /TN <name> /XML` (readTaskTr()) — never
+     *      skipped, regardless of /Create's own reported exit code.
+     *   4. Compare the read-back value against the expected .bat path
+     *      (taskActionMatchesBat() — realpath() first, falling back to a
+     *      textual quote/slash/case-normalized comparison for a stale
+     *      action whose target no longer exists on disk at all, e.g. the
+     *      old rj14 .bat after that folder was removed).
+     *   5. `ok` is true ONLY when the read-back action genuinely matches —
+     *      never merely because /Create returned exit code 0.
+     *
+     * Never runs the task, never touches the live worker process, and
+     * never affects any Scheduled Task other than the one exact configured
+     * name.
+     *
+     * @return array{
+     *     ok: bool,
+     *     reason: ?string,
+     *     task_name: ?string,
+     *     bat_path: ?string,
+     *     expected_action: ?string,
+     *     actual_action: ?string,
+     *     matches: ?bool,
+     *     started: bool,
+     * }
+     */
+    public function recreateConfiguration(): array
+    {
+        $os = $this->normalizedOs();
+
+        if ($os !== self::OS_WINDOWS) {
+            return $this->recreateResult(false, 'unsupported', null, null, null, null);
+        }
+
+        $taskName = $this->workerName($os);
+
+        try {
+            $batPath = $this->installer->ensureValidRunWorkerBat();
+        } catch (QueueWorkerPhpCliNotFoundException) {
+            return $this->recreateResult(false, 'php_cli_not_found', $taskName, null, null, null);
+        } catch (Throwable) {
+            return $this->recreateResult(false, 'misconfigured', $taskName, null, null, null);
+        }
+
+        try {
+            $createResult = $this->commandRunner->run(
+                ['schtasks', '/Create', '/TN', $taskName, '/TR', $batPath, '/SC', 'ONLOGON', '/RL', 'LIMITED', '/F'],
+                $this->timeout()
+            );
+            $createOk = $createResult->ok;
+            $createOutput = $createResult->output.' '.$createResult->errorOutput;
+        } catch (Throwable) {
+            $createOk = false;
+            $createOutput = '';
+        }
+
+        // The read-back happens unconditionally — even when /Create itself
+        // reported a non-zero exit — so the dialog always shows the real
+        // current state of the task, never just the command's own claim.
+        $actualAction = $this->readTaskTr($taskName);
+        $matches = $actualAction !== null && $this->taskActionMatchesBat($actualAction, $batPath);
+
+        Cache::forget($this->cacheKey($os, $taskName));
+
+        if (! $createOk) {
+            $permissionDenied = $this->isPermissionDeniedOutput($createOutput);
+
+            return $this->recreateResult(
+                false,
+                $permissionDenied ? 'permission_denied' : 'command_failed',
+                $taskName,
+                $batPath,
+                $actualAction,
+                $matches
+            );
+        }
+
+        if (! $matches) {
+            return $this->recreateResult(false, 'task_tr_mismatch', $taskName, $batPath, $actualAction, false);
+        }
+
+        return $this->recreateResult(true, null, $taskName, $batPath, $actualAction, true);
+    }
+
+    /**
+     * @return array{
+     *     ok: bool, reason: ?string, task_name: ?string, bat_path: ?string,
+     *     expected_action: ?string, actual_action: ?string, matches: ?bool,
+     *     started: bool,
+     * }
+     */
+    private function recreateResult(
+        bool $ok,
+        ?string $reason,
+        ?string $taskName,
+        ?string $batPath,
+        ?string $actualAction,
+        ?bool $matches,
+    ): array {
+        return [
+            'ok' => $ok,
+            'reason' => $reason,
+            'task_name' => $taskName,
+            'bat_path' => $batPath,
+            'expected_action' => $batPath,
+            'actual_action' => $actualAction,
+            'matches' => $matches,
+            // recreateConfiguration() never calls schtasks /Run — always
+            // false, unconditionally, regardless of outcome.
+            'started' => false,
+        ];
+    }
+
+    /**
+     * Compares a Scheduled Task's current action (as read back from
+     * Windows via readTaskTr()) against the canonical run-worker.bat this
+     * request just (re)generated. realpath() first (resolves slash
+     * direction/drive-letter case for two paths that both genuinely exist
+     * on disk); when either side cannot be resolved this way — most
+     * notably a stale action pointing at a .bat that no longer exists at
+     * all, e.g. the old rj14 project's script after that folder was
+     * removed — falls back to a textual comparison with surrounding
+     * quotes stripped and slash direction/case normalized, so a genuinely
+     * different (but still real) path is never mistaken for a match, and
+     * a stale/deleted path is never mistaken for "cannot tell".
+     */
+    private function taskActionMatchesBat(string $currentAction, string $expectedBat): bool
+    {
+        $currentClean = $this->stripSurroundingQuotes(trim($currentAction));
+        $expectedClean = $this->stripSurroundingQuotes(trim($expectedBat));
+
+        $currentReal = realpath($currentClean);
+        $expectedReal = realpath($expectedClean);
+
+        if ($currentReal !== false && $expectedReal !== false) {
+            return $currentReal === $expectedReal;
+        }
+
+        return $this->normalizeForTextualComparison($currentClean) === $this->normalizeForTextualComparison($expectedClean);
+    }
+
+    private function normalizeForTextualComparison(string $path): string
+    {
+        return strtolower(str_replace('/', '\\', $path));
+    }
+
+    private function stripSurroundingQuotes(string $value): string
+    {
+        if (strlen($value) >= 2 && $value[0] === '"' && $value[-1] === '"') {
+            return substr($value, 1, -1);
+        }
+
+        return $value;
+    }
+
+    /**
+     * Used by recreateConfiguration()'s own /Create failure branch — the
+     * same "does this command's output indicate a Windows permission
+     * problem, not a generic failure" check createAndRunTask() already
+     * applies inline for install()'s /Create call (left untouched here,
+     * to avoid touching install()'s existing, already-tested behavior),
+     * so both report the identical permission_denied reason for the
+     * identical underlying cause.
+     */
+    private function isPermissionDeniedOutput(string $combined): bool
+    {
+        $lower = strtolower($combined);
+
+        return str_contains($lower, 'access is denied')
+            || str_contains($lower, 'administrator')
+            || str_contains($lower, 'elevat');
+    }
+
+    /**
      * Windows/Linux read-only diagnostics for "الإدارة → إدارة Queue
      * Worker" (App\Http\Controllers\Admin\QueueWorkerController) — a
      * superset of snapshot() with implementation details an ordinary

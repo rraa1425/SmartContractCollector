@@ -143,6 +143,133 @@ class AnalysisToolRegistryTest extends TestCase
 
         $this->assertSame(AnalysisTool::STATUS_AVAILABLE, $result['status']);
         $this->assertSame('Slither 0.10.0', $result['version']);
+        $this->assertTrue($registry->isReady($tool->fresh()));
+    }
+
+    public function test_exit_zero_with_a_harmless_stderr_warning_still_counts_as_available_and_ready(): void
+    {
+        // Reproduces exactly the scenario this task asked to rule out: a
+        // clean, successful run (exit 0, valid version on stdout) that
+        // also happens to write a harmless warning to stderr must never be
+        // reclassified as a failure. Symfony Process's own isSuccessful()
+        // is purely exit-code-based, so AnalysisCommandResult::$ok is
+        // already unaffected by stderr content — this proves that holds
+        // all the way through AnalysisToolRegistry's own classification,
+        // not just at the Process layer.
+        $runner = app(\App\Services\Analysis\AnalysisCommandRunnerContract::class);
+        $runner->queueResult(new \App\Services\Analysis\AnalysisCommandResult(
+            ok: true,
+            exitCode: 0,
+            output: "0.11.6\n",
+            errorOutput: "DeprecationWarning: this is a harmless notice, not a failure\n",
+            timedOut: false,
+            commandNotFound: false,
+            durationMs: 42,
+        ));
+
+        $registry = app(AnalysisToolRegistry::class);
+        $tool = AnalysisTool::create([
+            'key' => 'warns-on-stderr-tool', 'name' => 'Warns On Stderr', 'group_key' => AnalysisTool::GROUP_A,
+            'tool_type' => AnalysisTool::TYPE_STATIC, 'execution_driver' => AnalysisTool::DRIVER_LOCAL_PROCESS,
+            'executable_path' => '/usr/local/bin/warns-on-stderr', 'version_command' => '--version', 'is_enabled' => true,
+        ]);
+
+        $result = $registry->checkAvailability($tool);
+
+        $this->assertSame(AnalysisTool::STATUS_AVAILABLE, $result['status']);
+        $this->assertSame('0.11.6', $result['version']);
+        $this->assertTrue($registry->isReady($tool->fresh()));
+    }
+
+    public function test_a_non_zero_exit_code_remains_unavailable_with_the_misconfigured_reason(): void
+    {
+        // A real failing run (e.g. the tool's own crash/traceback) — this
+        // must remain a failure, never be forced to look available.
+        $runner = app(\App\Services\Analysis\AnalysisCommandRunnerContract::class);
+        $runner->queueResult(FakeAnalysisCommandRunner::failed(
+            '',
+            "ModuleNotFoundError: No module named 'slither'\n",
+            1
+        ));
+
+        $registry = app(AnalysisToolRegistry::class);
+        $tool = AnalysisTool::create([
+            'key' => 'crashes-tool', 'name' => 'Crashes', 'group_key' => AnalysisTool::GROUP_A,
+            'tool_type' => AnalysisTool::TYPE_STATIC, 'execution_driver' => AnalysisTool::DRIVER_LOCAL_PROCESS,
+            'executable_path' => '/usr/local/bin/crashes', 'version_command' => '--version', 'is_enabled' => true,
+        ]);
+
+        $result = $registry->checkAvailability($tool);
+
+        $this->assertSame(AnalysisTool::STATUS_MISCONFIGURED, $result['status']);
+        $this->assertNull($result['version']);
+        $this->assertFalse($registry->isReady($tool->fresh()));
+    }
+
+    public function test_a_timed_out_check_remains_unavailable(): void
+    {
+        $runner = app(\App\Services\Analysis\AnalysisCommandRunnerContract::class);
+        $runner->queueResult(FakeAnalysisCommandRunner::timedOut());
+
+        $registry = app(AnalysisToolRegistry::class);
+        $tool = AnalysisTool::create([
+            'key' => 'times-out-tool', 'name' => 'Times Out', 'group_key' => AnalysisTool::GROUP_A,
+            'tool_type' => AnalysisTool::TYPE_STATIC, 'execution_driver' => AnalysisTool::DRIVER_LOCAL_PROCESS,
+            'executable_path' => '/usr/local/bin/times-out', 'version_command' => '--version', 'is_enabled' => true,
+        ]);
+
+        $result = $registry->checkAvailability($tool);
+
+        $this->assertNotSame(AnalysisTool::STATUS_AVAILABLE, $result['status']);
+        $this->assertNull($result['version']);
+        $this->assertFalse($registry->isReady($tool->fresh()));
+    }
+
+    public function test_an_unparsable_empty_version_output_never_reuses_an_old_stored_version(): void
+    {
+        // The tool previously reported a real version; this check succeeds
+        // (exit 0) but the tool prints nothing usable — the stale version
+        // from the earlier successful check must never linger.
+        $tool = AnalysisTool::create([
+            'key' => 'blank-output-tool', 'name' => 'Blank Output', 'group_key' => AnalysisTool::GROUP_A,
+            'tool_type' => AnalysisTool::TYPE_STATIC, 'execution_driver' => AnalysisTool::DRIVER_LOCAL_PROCESS,
+            'executable_path' => '/usr/local/bin/blank-output', 'version_command' => '--version', 'is_enabled' => true,
+            'last_checked_status' => AnalysisTool::STATUS_AVAILABLE, 'last_checked_version' => '9.9.9',
+            'last_checked_at' => now(),
+        ]);
+
+        $runner = app(\App\Services\Analysis\AnalysisCommandRunnerContract::class);
+        $runner->queueResult(FakeAnalysisCommandRunner::ok("   \n  \n"));
+
+        $registry = app(AnalysisToolRegistry::class);
+        $result = $registry->checkAvailability($tool);
+
+        $this->assertSame(AnalysisTool::STATUS_AVAILABLE, $result['status']);
+        $this->assertNull($result['version']);
+        $this->assertNull($tool->fresh()->last_checked_version);
+        $this->assertNotSame('9.9.9', $tool->fresh()->last_checked_version);
+    }
+
+    public function test_a_fresh_successful_check_replaces_stale_misconfigured_state(): void
+    {
+        $tool = AnalysisTool::create([
+            'key' => 'recovers-tool', 'name' => 'Recovers', 'group_key' => AnalysisTool::GROUP_A,
+            'tool_type' => AnalysisTool::TYPE_STATIC, 'execution_driver' => AnalysisTool::DRIVER_LOCAL_PROCESS,
+            'executable_path' => '/usr/local/bin/recovers', 'version_command' => '--version', 'is_enabled' => true,
+            'last_checked_status' => AnalysisTool::STATUS_MISCONFIGURED, 'last_checked_version' => null,
+            'last_checked_at' => now(),
+        ]);
+
+        $runner = app(\App\Services\Analysis\AnalysisCommandRunnerContract::class);
+        $runner->queueResult(FakeAnalysisCommandRunner::ok("1.2.3\n"));
+
+        $registry = app(AnalysisToolRegistry::class);
+        $result = $registry->checkAvailability($tool);
+
+        $this->assertSame(AnalysisTool::STATUS_AVAILABLE, $result['status']);
+        $this->assertSame('1.2.3', $tool->fresh()->last_checked_version);
+        $this->assertSame(AnalysisTool::STATUS_AVAILABLE, $tool->fresh()->last_checked_status);
+        $this->assertTrue($registry->isReady($tool->fresh()));
     }
 
     public function test_config_is_never_built_from_raw_request_input(): void

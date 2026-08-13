@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Services\Analysis\AnalysisCommandRunner;
 use App\Services\Analysis\AnalysisCommandRunnerContract;
+use App\Services\Analysis\AnalysisProcessHomeResolver;
 use App\Services\Analysis\AnalysisToolInstaller;
 use App\Services\Analysis\AnalysisToolInstallerContract;
 use App\Services\QueueWorkerCommandRunner;
@@ -44,6 +45,13 @@ class AppServiceProvider extends ServiceProvider
         // tests that want to isolate orchestration from install detail
         // may additionally bind tests/Support/FakeAnalysisToolInstaller.php.
         $this->app->bind(AnalysisToolInstallerContract::class, AnalysisToolInstaller::class);
+
+        // Singleton so its small internal per-candidate cache (see the
+        // class docblock) genuinely lasts only for the current PHP
+        // process/request/CLI invocation — never persisted anywhere
+        // beyond that, and never shared across requests since each gets
+        // its own container instance.
+        $this->app->singleton(AnalysisProcessHomeResolver::class);
     }
 
     /**
@@ -97,6 +105,15 @@ class AppServiceProvider extends ServiceProvider
         // file and registers a new Scheduled Task — so it gets its own
         // limiter, keyed the same way (per user id, falling back to IP).
         RateLimiter::for('queue-worker-install', function (Request $request) {
+            return Limit::perMinute(5)->by($request->user()?->id ?: $request->ip());
+        });
+
+        // Admin-only "إعادة إنشاء إعدادات Queue Worker" (POST
+        // /admin/queue-worker/recreate, Windows only): same shape as
+        // queue-worker-install above — writes a local .bat file and
+        // replaces the Scheduled Task's registration — kept as its own
+        // limiter since it is a distinct route/action from install().
+        RateLimiter::for('queue-worker-recreate', function (Request $request) {
             return Limit::perMinute(5)->by($request->user()?->id ?: $request->ip());
         });
 

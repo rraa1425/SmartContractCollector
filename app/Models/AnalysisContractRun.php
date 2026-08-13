@@ -34,6 +34,43 @@ class AnalysisContractRun extends Model
 
     public const FAILURE_MISSING_SOURCE = 'missing_source';
 
+    /**
+     * The tool's own self-reported analysis/compilation failure (e.g.
+     * Slither's JSON envelope `{"success": false, "error": "..."}` when the
+     * contract itself could not be compiled) — distinct from
+     * FAILURE_COMPILER_INCOMPATIBLE, which is this application's own
+     * pre-check against a tool's configured supported_solc_min/max and never
+     * even invokes the tool. See App\Services\Analysis\ToolRawOutputParser
+     * ::parseSlitherOutput().
+     */
+    public const FAILURE_COMPILATION_FAILED = 'compilation_failed';
+
+    /**
+     * The tool's own self-reported error indicates no usable Solidity
+     * compiler was found on this machine at all (distinct from a
+     * compilation failure against a real compiler).
+     */
+    public const FAILURE_MISSING_COMPILER = 'missing_compiler';
+
+    /**
+     * The tool's raw stdout was truncated by App\Services\Analysis\
+     * AnalysisCommandRunner's output-size ceiling before it could be parsed
+     * as JSON — a distinct, more informative category than a generic
+     * invalid_output.
+     */
+    public const FAILURE_OUTPUT_OVERFLOW = 'output_overflow';
+
+    /**
+     * An exception escaped App\Jobs\Analysis\AnalyzeContractWithToolJob's
+     * own real-work section (after the pending->running transition it made
+     * itself) — never a tool-reported failure. Written by that job's own
+     * catch block and, as a backstop, by its failed() — always with the
+     * original exception's message (bounded, never a trace) in
+     * stderr_excerpt, since this table has no separate failure-message
+     * column.
+     */
+    public const FAILURE_UNEXPECTED_ERROR = 'unexpected_error';
+
     protected $fillable = [
         'analysis_run_id',
         'contract_id',

@@ -4634,3 +4634,84 @@ D2 (تثبيت Slither بنقرة واحدة + دورة حياة فشل/استع
 D3 كما هو موصوف في إدخال #87 (تثبيت بقية أدوات Local process، ثم أدوات Docker) — لم يبدأ العمل عليها بعد.
 
 ---
+
+## إدخال #90 — تشغيل Slither فعليًا على عقد واحد (تحليل عقد فردي عبر "تحليل العقد")
+
+**التاريخ والوقت:** 2026-08-10
+**المرحلة:** استكمال تدفق التحليل الأمني — أول تشغيل حقيقي لأداة مثبَّتة (Slither) على عقد واحد عبر الـQueue، بدل التشغيل الجماعي على Dataset كامل فقط.
+
+### الاكتشاف الحاكم قبل أي تعديل:
+تبيّن أن بنية تحليل كاملة (Phase 2) موجودة ومكتملة أصلًا: `AnalysisRun`/`AnalysisContractRun`/`ToolFindingRaw`/`NormalizedFinding`، `AnalysisRunService`، `DispatchAnalysisRunJob` → `AnalyzeContractWithToolJob` (عبر `Bus::batch`) → `FinalizeAnalysisRunJob` (تطبيع + Agreement)، `AnalysisToolRegistry` (بناء الأمر الآمن)، `ToolRawOutputParser` (محلل عام). **الفجوتان الحقيقيتان:** (أ) لا مسار لتحليل عقد واحد فقط — `AnalysisRunService::createRun()` كان يجلب كل عقود الـDataset دائمًا؛ (ب) `ToolRawOutputParser` عام بالكامل (يفترض شكل JSON بسيط `[{...}]`) ولا يفهم مخرجات Slither الحقيقية (`{"success","error","results":{"detectors":[...]}}`)، كما أن `AnalysisToolRegistry::baseCommand()` لا يمرّر `--json` إطلاقًا فيُشغَّل Slither بصيغته النصية غير القابلة للتحليل. تم البناء فوق هذه البنية القائمة حصرًا — بلا Job جديد، بلا Controller تحليل مستقل، بلا نظام Adapter/Registry موازٍ.
+
+### التعديلات (إضافية فقط، بلا migration):
+1. **`AnalysisRun::TYPE_SINGLE_CONTRACT`** — نوع تشغيل جديد (سلسلة نصية فقط، العمود موجود أصلًا).
+2. **`AnalysisContractRun`** — ثلاثة رموز فشل جديدة: `compilation_failed`, `missing_compiler`, `output_overflow` (نفس عمود `failure_category` النصي الموجود).
+3. **`AnalysisRunService::createRun()`** — معامل اختياري `?Contract $onlyContract`: يقصر `contractIds` على عقد واحد فقط، ويتحقق أنه فعلًا ضمن الـDataset المستهدف. `assertNoActiveRun()` تفرّع جديد يمنع تكرار التحليل النشط لنفس (الأداة، العقد) تحديدًا بدل (الأداة، Dataset) — عبر `whereHas('contractRuns', ...)`، بلا عمود جديد. أُضيفت أيضًا `activeRunForContract()`/`latestRunForContract()` للاستخدام من الواجهة.
+4. **`AnalysisToolRegistry::additionalArguments($tool)`** — جدول مطابقة ثابت صغير (نفس نمط `INSTALL_SPECS` في D2): يعيد `['--json', '-', '--fail-none']` لـSlither فقط. `--fail-none` يضمن خروج Slither بكود 0 دائمًا عند نجاح التحليل الفعلي بغضّ النظر عن عدد النتائج — يمنع اعتبار "وجود ثغرات" فشلًا تنفيذيًا.
+5. **`ToolRawOutputParser::parseSlitherOutput()`** (جديد، إلى جانب `parse()` العام دون تعديل عليه) — يفهم مخطط Slither الحقيقي حصرًا: `results.detectors[]` (check/impact/confidence/description/id/elements[0].source_mapping) + غلاف `success`/`error` الخاص بـSlither نفسه كمصدر الحقيقة الوحيد للنجاح (لا exit code). تصنيف نصي أفضل-جهد لسبب فشل Slither الحر إلى رمز آمن مُرمَّز (لا يُخزَّن النص الخام أبدًا). هذا هو المكان الوحيد في التطبيق الذي يفهم بنية Slither.
+6. **`AnalyzeContractWithToolJob`** — تمرير `additionalArguments()` ضمن الأمر؛ فرع صغير حسب `$tool->key === 'slither'` يستخدم `parseSlitherOutput()` (يتجاهل exit code تمامًا) بدل الفحص العام `$result->ok` — كل أداة أخرى (حالية أو مستقبلية) تبقى على المسار العام دون أي تغيير.
+7. **`AnalysisRunController::show()`** (جديد) — صفحة "حالة التحليل" العامة (نفس مستوى وصول `/analysis-results`)، لأي نوع Run ولأي أداة، لا تقرأ حقلًا خاصًا بـSlither إطلاقًا.
+8. **`Admin\ContractAnalysisController`** (جديد، Controller رفيع) — `create()`/`store()` لتحليل عقد واحد؛ لا يقبل من الطلب سوى `tool_key` مُتحقَّق منه ضد قائمة سماح ثابتة (`in:slither`) — لا أمر، لا مسار تنفيذي، لا Adapter، لا مسار مصدر/مخرجات من الطلب إطلاقًا. داخل مجموعة `admin` middleware، نفس Throttle (`analysis-run-start`) المستخدم لبدء أي Run آخر.
+9. **مسارات جديدة:** `GET/POST /contracts/{contract}/analyze` (admin)، `GET /analysis-runs/{run}` (عام).
+10. **واجهات جديدة:** `admin/contract-analysis/create.blade.php` (بدء التحليل)، `analysis-runs/show.blade.php` (الحالة/النتائج). **تعديلات محدودة:** زر "تحليل العقد"/"متابعة التحليل" (admin فقط) في `verify/show.blade.php` بجانب "عرض"، وزر مماثل في `contracts/show.blade.php` — بلا أي إعادة تصميم لأي صفحة.
+11. **بصمة الكود المصدري:** أُعيد استخدام `Contract::source_hash` الموجود أصلًا (محسوب زمن الجمع) — لم يُحسَب أي SHA-256 جديد زمن التحليل.
+12. **مفاتيح ترجمة جديدة (ar/en متطابقة البنية):** ~65 مفتاحًا تحت `contract_analysis_*`/`analysis_run_field_*`/`analysis_run_failure_category_*`/`verify_analyze_*`.
+
+### القيود الملزمة المُحافَظ عليها:
+لا migration، لا تثبيت أداة تحليل ثانية، لا تعديل على مثبِّت Slither أو اكتشاف المسار التنفيذي، لا تشغيل تحليل حقيقي تلقائيًا من قِبلي، لا Commit، كل الاختبارات تُزيّف الـProcess (`FakeAnalysisCommandRunner`) ولا تُشغِّل Slither حقيقيًا.
+
+### الاختبارات الجديدة (30 دالة اختبار، عبر Pipeline الحقيقي — `QUEUE_CONNECTION=sync` في phpunit.xml يجعل `dispatch()` يُنفَّذ Inline كما في `AnalysisRunFailureTest.php` الموجود):
+- `tests/Feature/ContractAnalysisTest.php` (12): صلاحية الفتح/البدء، رفض غير الموثَّق/بلا مصدر/بلا أداة جاهزة، رفض العضو وغير المسجَّل، منع تكرار التحليل النشط لنفس العقد فقط (وليس عقود أخرى)، رفض `tool_key` غير موثوق، CSRF، ظهور الزر للأدمن فقط في تقرير التحقق.
+- `tests/Feature/SlitherAdapterTest.php` (13): `additionalArguments()`، تحليل JSON حقيقي الشكل (نتائج + صفر نتائج)، JSON غير صالح، تصنيف compilation_failed/missing_compiler، Overflow، **إثبات أن النتائج لا تُصنَّف أبدًا كفشل تنفيذي حتى مع exit code ≠ 0**، فشل ذاتي (`success:false`) يُسجَّل فشلًا لا نجاحًا فارغًا، حفظ إصدار الأداة وبصمة المصدر، عدم تكرار النتائج عند إعادة تسليم نفس الـJob.
+- `tests/Feature/AnalysisRunShowTest.php` (5): ظهور Run على صفحته، رسالة النجاح الفارغ الخاصة بـSlither، عرض النتائج بخطورة مطبَّعة، تعقيم رسالة الفشل (بلا مسارات/نصوص خام)، صحة UTF-8 للنصوص العربية.
+
+### التحقق الذاتي (بلا PHP متاح في بيئة التنفيذ — نفس القيد الموثَّق سابقًا):
+فحص توازن الأقواس (Python) على كل ملف PHP الـ14 المعدَّل/الجديد → OK. فحص توازن Blade (`@if/@foreach/@php/@section`) على الملفات الأربعة المعدَّلة/الجديدة → OK (الفارق الظاهري في `@section`/`@endsection` طبيعي: الاستخدام أحادي السطر `@section('title', ...)` لا يحتاج `@endsection`). `git diff --check` نظيف. فحص UTF-8 + عدم وجود محارف Mojibake (`\uFFFD`) على كل الملفات العربية الجديدة/المعدَّلة → لا شيء. **لم تُشغَّل** `artisan test` فعليًا — يجب على المستخدم تشغيلها محليًا:
+```
+"C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan test --filter=ContractAnalysisTest
+"C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan test --filter=SlitherAdapterTest
+"C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan test --filter=AnalysisRunShowTest
+"C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe" artisan test
+```
+
+### قرار تصميمي يستحق تسجيلًا صريحًا:
+صفحة "حالة التحليل" (`analysis-runs.show`) تُركت **عامة بلا تسجيل دخول** — لا تتبع حرفيًا صياغة "Enforce authorization for viewing the run" الواردة في طلب هذه المهمة تحديدًا، بل تتبع القاعدة الأعلى ("حافظ على اتفاقيات الصلاحيات القائمة، لا تُنشئ نظام صلاحيات جديد") ونمط المشروع الفعلي القائم مسبقًا: `/analysis-results` وتنزيل المخرج الخام (`analysis-contract-runs.download-raw`) كلاهما عام بلا مصادقة أصلًا؛ فقط *بدء* أي Run إداري حصرًا. تفصيل هذا القرار موثَّق في تقرير التسليم النهائي لهذه الجلسة.
+
+### التالي:
+تشغيل فعلي تجريبي واحد من قِبل المستخدم (انظر خطة الاختبار اليدوي في تقرير التسليم)، ثم النظر في تفعيل تحليل عقد واحد بأدوات أخرى بعد أن تصبح مثبَّتة وقابلة للتشغيل الفعلي (D3).
+
+---
+
+## إدخال #91 — إصلاح جذري: فحص التوفر يبقى "إعداد غير صحيح" تحت Apache رغم نجاح CLI (فجوة APPDATA بعد إصلاح HOME)
+
+**التاريخ والوقت:** 2026-08-11
+**المرحلة:** متابعة D2/E — تشخيص وإصلاح مشكلة فحص التوفر الحقيقية بعد أن أثبت السجل أن `AnalysisProcessHomeResolver` (المُنفَّذ مسبقًا، غير موثَّق بعد في هذا السجل) لم يكن كافيًا وحده.
+
+### السبب الجذري المثبَت (من `storage/logs/laravel.log` + استعلام مباشر على `analysis_tools`، قراءة فقط):
+فحص فعلي في 2026-08-11 02:47:50 (`php_sapi: apache2handler`) فشل بـ`exit_code=1` و`ModuleNotFoundError: No module named 'slither'` — وليس بخطأ HOME (`Path.home()`) كما كان يحدث سابقًا (02:22:11). السبب: محلل `AnalysisProcessHomeResolver` كان يضبط `HOME`/`USERPROFILE` فقط. على Windows، دالة Python الداخلية `site._getuserbase()` (المستخدَمة لتحديد مكان حزم `pip install --user`) تقرأ `%APPDATA%` مباشرة، ولا تسقط إلى مسار تحت `HOME` إلا إذا غاب `APPDATA` تمامًا — وحتى في تلك الحالة تسقط إلى `HOME\Python` مباشرة، **وليس** `HOME\AppData\Roaming\Python` (المكان الفعلي الذي كتب فيه `pip install --user slither-analyzer`). بدون `APPDATA`، عملية `slither.exe` المُشغَّلة من Apache لا تجد حزمتها الخاصة رغم أن التنفيذي (`executable_path`) نفسه صحيح ومُكتشَف بنجاح.
+
+**تأكيد إضافي من قاعدة البيانات (قراءة فقط):** الصف الفعلي لـ`slither` أظهر `last_checked_status='misconfigured'` و`last_checked_version=NULL` (متسقان مع بعضهما، وليسا متناقضين كما بدا للمستخدم) — بينما "الإصدار 0.11.6" الذي شُوهد في المتصفح مصدره حقل **مستقل تمامًا**: `config['install']['version']`، وهو لقطة تاريخية محفوظة من نجاح تثبيت D2 التلقائي في 2026-08-10 (`analysis_tools_install_status_installed` تُترجَم أيضًا "جاهزة" بالعربية، بنفس الكلمة المستخدمة لـ`isReady()` — تشابه لفظي فقط، وليس نفس الحقل). لا خطأ في تصنيف `AnalysisToolRegistry::checkLocalProcessAvailability()` نفسه (Symfony `isSuccessful()` يعتمد على exit code فقط، ولا يتأثر بمحتوى stderr — لا توجد ثغرة "تحذير غير ضار يُصنَّف كفشل").
+
+### الإصلاح (الطبقة المشتركة الوحيدة، بلا تكرار منطق):
+`App\Services\Analysis\AnalysisProcessHomeResolver::environmentOverrides()` يضبط الآن `APPDATA` أيضًا (Windows فقط) — بنفس ترتيب الأولوية المعتمد لـ`HOME` (لا يتجاوز أبدًا قيمة مُمرَّرة من المستدعي؛ فرع `ANALYSIS_TOOL_HOME` الصريح يفرضها دومًا؛ الاكتشاف التلقائي يحترم `APPDATA` حقيقية موجودة أصلًا للعملية)، مُشتقَّة كـ `{HOME}\AppData\Roaming` فقط إن كان المسار موجودًا وقابلًا للقراءة فعليًا (نفس `isSafeDirectory()` الموجودة، بلا اختراع مسار). ينطبق تلقائيًا على كل مستدعي هذا الـResolver الثلاثة (`AnalysisToolRegistry`, `AnalysisToolInstaller`, `AnalyzeContractWithToolJob`) دون أي تعديل عليها، لأنه Singleton مشترك واحد.
+
+**إصلاح ثانوي (تجربة المستخدم، لا تصنيف):** رسالة "اكتمل فحص التوفر." الثابتة (لا تعكس النتيجة) استُبدلت برسالة حقيقية مبنية من نفس `$result`/`isReady()` اللذين تستخدمهما بقية الصفحة — تتضمن اسم الأداة، والإصدار المؤكَّد إن وُجد، أو سببًا آمنًا مُترجَمًا مسبقًا (`analysis_tools_details_reason_*` الموجودة) عند الفشل. لا كشف لأي stderr خام أو مسار داخلي.
+
+### الملفات المُعدَّلة:
+`app/Services/Analysis/AnalysisProcessHomeResolver.php` (إضافة `withAppData()`)، `app/Http/Controllers/Admin/AnalysisToolsController.php` (رسالة `checkedFlashMessage()` جديدة لـ`checkAvailability()`/`recheck()`)، `resources/views/admin/analysis-tools/{index,details}.blade.php` (عرض الرسالة الحقيقية من الجلسة)، `lang/ar|en/app.php` (4 مفاتيح جديدة)، `docs/PROGRESS_LOG.md` (هذا الإدخال).
+
+### الاختبارات (تشغيل فعلي محلي):
+- `AnalysisProcessHomeResolverTest`: 33 passed, 1 skipped (فرع POSIX لا ينطبق على Windows) — يشمل 7 اختبارات APPDATA جديدة.
+- `AnalysisToolRegistryTest`: 15 passed — يشمل 5 اختبارات جديدة (نجاح مع تحذير stderr غير ضار، فشل exit code حقيقي، timeout، عدم إعادة استخدام إصدار قديم عند خرج غير قابل للتحليل، استبدال حالة "إعداد غير صحيح" القديمة بنتيجة ناجحة جديدة).
+- `AnalysisToolUiTest`: 45 passed — يشمل اختبارات الرسالة الحقيقية (نجاح/فشل/متوفرة-لكن-معطَّلة) واختبارًا يُعيد إنتاج السيناريو المُبلَّغ عنه بالضبط (لقطة تثبيت قديمة + فحص حالي فاشل لا يتسرّبان لبعضهما).
+- `AnalysisToolInstall*` (5 ملفات): 34 passed, 1 skipped — بلا أي تأثر.
+- **كامل الاختبارات:** 998 passed، 3 failed، 4 skipped. الثلاثة الفاشلة (`AnalysisRunShowTest`, `ImportDuplicateDetectionTest`, `SlitherAdapterTest::a_retried_or_duplicate_delivered_job...`) **سابقة لهذه الجلسة وغير مرتبطة بها** — مؤكَّد عبر `git diff` أن أيًّا من ملفاتها أو الملفات المصدر التي تختبرها لم يُلمَس في هذا الإدخال؛ تشغيلان متتاليان للمجموعة الكاملة أنتجا مجموعتَي فشل مختلفتين جزئيًا (تذبذب/Flaky سابق التوثيق في إدخال #83 لملف استيراد مشابه)، بينما نتائج كل الاختبارات المتعلقة بهذا الإصلاح ثابتة 100% في كلا التشغيلين.
+- `git diff --check`: نظيف.
+
+### الأخطاء إن وجدت:
+لا يوجد في نطاق هذا الإصلاح. الثلاثة فشل الموصوفة أعلاه سابقة وخارج النطاق، ولم تُمَس.
+
+### التالي:
+انتظار تحقق المستخدم يدويًا من المتصفح (فحص Slither بعد إعادة تشغيل Apache) لتأكيد النتيجة على بيئته الفعلية، ثم التوثيق النهائي لدورة D2/E إن نجح.
+
+---

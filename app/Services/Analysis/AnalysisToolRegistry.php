@@ -19,8 +19,10 @@ use RuntimeException;
  */
 class AnalysisToolRegistry
 {
-    public function __construct(private readonly AnalysisCommandRunnerContract $runner)
-    {
+    public function __construct(
+        private readonly AnalysisCommandRunnerContract $runner,
+        private readonly AnalysisProcessHomeResolver $homeResolver,
+    ) {
     }
 
     /**
@@ -127,6 +129,40 @@ class AnalysisToolRegistry
     }
 
     /**
+     * Fixed, trusted, per-tool CLI arguments appended after the contract
+     * target (see App\Jobs\Analysis\AnalyzeContractWithToolJob, the only
+     * caller: `array_merge(baseCommand($tool), ['.'], additionalArguments($tool))`).
+     * A small keyed match, not a growing switch — the same "no Service per
+     * Tool" pattern documented in docs/SYSTEM_ARCHITECTURE.md §13.1: adding
+     * a tool's own required flags is one new array entry here, never a
+     * Controller or Job change. Never sourced from a request, the database,
+     * or $tool->config — always this fixed literal, so a client can never
+     * inject an extra CLI argument through any path.
+     *
+     * Slither specifically needs two flags to produce output this
+     * application can trust: `--json -` (machine-readable JSON on stdout,
+     * required — Slither's default human-readable text output cannot be
+     * parsed at all) and `--fail-none` (Slither's own CLI exits non-zero by
+     * default whenever it finds *any* issue, which would otherwise make
+     * every successful "found 3 findings" run look identical to a genuine
+     * crash to App\Services\Analysis\AnalysisCommandResult::$ok; findings
+     * are never allowed to look like an execution failure, so the tool
+     * itself is told to always exit 0 on a clean run and let this
+     * application's own JSON-envelope check in App\Services\Analysis\
+     * ToolRawOutputParser::parseSlitherOutput() be the only source of truth
+     * for real success/failure).
+     *
+     * @return list<string>
+     */
+    public function additionalArguments(AnalysisTool $tool): array
+    {
+        return match ($tool->key) {
+            'slither' => ['--json', '-', '--fail-none'],
+            default => [],
+        };
+    }
+
+    /**
      * Runs only the tool's version-check command (docker: `docker image
      * inspect`; local process: `<executable> <version_command>`) — never
      * analyzes a contract. Never throws; a missing/misconfigured tool is a
@@ -160,7 +196,12 @@ class AnalysisToolRegistry
             return ['status' => AnalysisTool::STATUS_MISCONFIGURED, 'version' => null];
         }
 
-        $result = $this->runner->run(['docker', 'image', 'inspect', $tool->docker_image], base_path(), [], 10.0);
+        $result = $this->runner->run(
+            ['docker', 'image', 'inspect', $tool->docker_image],
+            base_path(),
+            $this->homeResolver->environmentOverrides([]),
+            10.0
+        );
 
         if ($result->commandNotFound) {
             // docker itself is not installed/on PATH — a platform gap, not
@@ -189,7 +230,12 @@ class AnalysisToolRegistry
             return ['status' => $status, 'version' => null];
         }
 
-        $result = $this->runner->run([$tool->executable_path, $tool->version_command], base_path(), [], 10.0);
+        $result = $this->runner->run(
+            [$tool->executable_path, $tool->version_command],
+            base_path(),
+            $this->homeResolver->environmentOverrides([], $tool->executable_path),
+            10.0
+        );
 
         if ($result->commandNotFound) {
             return ['status' => AnalysisTool::STATUS_MISSING, 'version' => null];
@@ -200,6 +246,47 @@ class AnalysisToolRegistry
         }
 
         return ['status' => AnalysisTool::STATUS_AVAILABLE, 'version' => $this->firstNonEmptyLine($result->output)];
+    }
+
+    /**
+     * The single authoritative "can a run actually start with this tool
+     * right now" verdict — every page that needs a final readiness answer
+     * calls this, never re-derives it. Deliberately distinct from either
+     * condition alone: an admin can flip is_enabled on a tool this
+     * machine has never actually confirmed present (last_checked_status
+     * stays whatever it was, possibly still the seeded default
+     * "unknown"), and a genuinely available tool stays not-ready the
+     * moment an admin disables it — is_enabled is never auto-set (see D2
+     * install flow, docs/PROGRESS_LOG.md). Reads only the last persisted
+     * checkAvailability() result; never re-checks live, exactly like every
+     * existing caller of this same two-condition rule already did before
+     * this method existed (App\Http\Controllers\Admin\
+     * ContractAnalysisController::eligibility(), resources/views/admin/
+     * contract-analysis/create.blade.php) — this method exists so a third
+     * caller (the tool details page) never has to re-derive it a third
+     * way.
+     */
+    public function isReady(AnalysisTool $tool): bool
+    {
+        return $tool->is_enabled && $tool->last_checked_status === AnalysisTool::STATUS_AVAILABLE;
+    }
+
+    /**
+     * Whether $tool's persisted execution configuration is even
+     * structurally usable — a pure read of already-stored fields, the
+     * same ones checkLocalProcessAvailability()/checkDockerAvailability()
+     * themselves refuse to probe without (see their own "misconfigured"
+     * branches). Never runs anything and never reflects whether the last
+     * check actually *succeeded* — a tool can be validly configured yet
+     * still missing/misconfigured on this specific machine, or simply
+     * never checked yet; this only answers "is there enough here to even
+     * attempt a check".
+     */
+    public function hasValidConfiguration(AnalysisTool $tool): bool
+    {
+        return $tool->execution_driver === AnalysisTool::DRIVER_DOCKER
+            ? $tool->docker_image !== null
+            : $tool->executable_path !== null;
     }
 
     /**

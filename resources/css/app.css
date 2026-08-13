@@ -623,8 +623,48 @@ h1, h2, h3, h4, p, ul { margin: 0; }
 .status-badge[data-status="needs_review"] { background: #fef3e2; color: #b45309; }
 .status-badge[data-status="report_missing"] { background: #eef0f3; color: var(--color-text-muted); }
 
+/* ---- Analysis Tool details/diagnostics page + tools index readiness
+   column — same palette family as the states above. "not-ready"/"invalid"
+   intentionally read as a caution/danger color rather than the default
+   success green, since the base .status-badge background is green. ---- */
+.status-badge[data-status="not-ready"] { background: #fdecec; color: #b42318; }
+.status-badge[data-status="valid"] { background: var(--color-success-bg); color: var(--color-success-text); }
+.status-badge[data-status="invalid"] { background: #fdecec; color: #b42318; }
+.status-badge[data-status="enabled"] { background: var(--color-success-bg); color: var(--color-success-text); }
+.status-badge[data-status="disabled"] { background: #eef0f3; color: var(--color-text-muted); }
+.status-badge[data-status="not-checked"] { background: #eef0f3; color: var(--color-text-muted); }
+
+/* ---- Analysis Tool raw availability statuses (AnalysisTool::STATUS_*,
+   shown on both the tools index "Availability" column and the details
+   page's Detection section). Without these, "missing"/"misconfigured"/
+   "unsupported"/"unknown" silently inherited the base .status-badge
+   green success color — an unavailable tool's own status badge looked
+   identically positive to a genuine "ready" badge next to it, which was
+   the actual root cause of the index page's "contradictory" look, not a
+   data or layout bug. ---- */
+.status-badge[data-status="available"] { background: var(--color-success-bg); color: var(--color-success-text); }
+.status-badge[data-status="missing"] { background: #fdecec; color: #b42318; }
+.status-badge[data-status="misconfigured"] { background: #fdecec; color: #b42318; }
+.status-badge[data-status="unsupported"] { background: #fdf8e1; color: #7a6407; }
+.status-badge[data-status="unknown"] { background: #eef0f3; color: var(--color-text-muted); }
+.status-badge[data-status="caution"] { background: #fff3e6; color: #9a5b0a; }
+
 /* ---- /export — download action buttons per row ---- */
 .export-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---- partials.contract-analysis-action / analysis-tools-actions table cell ---- */
+.analysis-tools-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.analysis-action-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.analysis-action-secondary { font-size: 12.5px; color: var(--color-text-muted); text-decoration: underline; }
+.analysis-action-secondary:hover { color: var(--color-primary); }
+
+/* ---- admin/analysis-operations — three-tab nav (بدء تحليل جديد / العمليات الجماعية / تفاصيل العملية) ---- */
+.tab-nav { display: flex; gap: 4px; border-block-end: 1px solid var(--color-border); margin-block-end: 16px; flex-wrap: wrap; }
+.tab-nav-link { padding: 10px 16px; color: var(--color-text-muted); font-weight: 600; font-size: 14px; border-block-end: 2px solid transparent; }
+.tab-nav-link:hover { color: var(--color-text); }
+.tab-nav-link.is-active { color: var(--color-primary-dark); border-block-end-color: var(--color-primary); }
+.progress-bar-track-batch { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 6px; height: 10px; overflow: hidden; }
+.progress-bar-fill-batch { background: var(--color-primary); height: 100%; transition: width 0.3s ease; }
 
 /* ---- /verify — checks list (reuses .summary-card/.summary-list look) ---- */
 .verify-check-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -1831,3 +1871,44 @@ a.dashboard-kpi-card:hover { box-shadow: 0 2px 8px rgba(16, 24, 40, .1); transfo
     .dashboard-quick-actions { grid-template-columns: 1fr; }
     .dashboard-category-name { flex-basis: 80px; }
 }
+
+/* ---- Analysis Operations dashboard (Dataset table + same-page detail) ---- */
+.results-filter-row-search { grid-template-columns: 3fr 1fr; align-items: end; }
+
+.filter-pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 4px; }
+.filter-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.filter-pill:hover { color: var(--color-text); border-color: var(--color-primary); }
+.filter-pill.is-active { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+
+.is-selected-row { background: var(--color-primary-bg, #eef4ff); }
+
+.is-disabled-option { color: var(--color-text-muted); }
+.is-disabled-option input[type="checkbox"] { cursor: not-allowed; }
+
+/* Reuse .dashboard-progress's flex row for compact per-row progress bars,
+   but let the track grow to fill the remaining table-cell width instead
+   of collapsing to its (empty) content size. */
+.dashboard-progress .progress-bar-track-batch { flex: 1; min-width: 60px; }
+
+/* Dataset-level and contract-level derived statuses (never stored — see
+   AnalysisDashboardService). Colors intentionally mirror the existing
+   .status-badge[data-status] palette used elsewhere (success/warning/
+   danger/neutral/info) for visual consistency across the app. */
+.status-badge[data-analysis-status="completed"] { background: var(--color-success-bg); color: var(--color-success-text); }
+.status-badge[data-analysis-status="partially_completed"] { background: #fef3e2; color: #b45309; }
+.status-badge[data-analysis-status="running"] { background: #e8f0fe; color: #1d4ed8; }
+.status-badge[data-analysis-status="queued"] { background: #fef3e2; color: #b45309; }
+.status-badge[data-analysis-status="failed"] { background: #fdecec; color: #b42318; }
+.status-badge[data-analysis-status="not_started"] { background: #eef0f3; color: var(--color-text-muted); }

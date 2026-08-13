@@ -41,6 +41,62 @@
         </p>
     @endif
 
+    {{--
+        "إعادة إنشاء إعدادات Queue Worker" result — App\Http\Controllers\
+        Admin\QueueWorkerController::recreate() /
+        App\Services\QueueWorkerUiStatusService::recreateConfiguration().
+        Deliberately a plain, always-visible, server-rendered block (no
+        AJAX/polling): this action never changes whether the worker
+        becomes "healthy" (it only repairs/verifies the Scheduled Task's
+        configuration), so the shared confirmation modal's "poll until
+        healthy" assumption does not apply here. A green success message
+        is shown ONLY when matches === true — never merely because the
+        `schtasks /Create` command itself returned a zero exit code.
+    --}}
+    @if (session('queue_worker_recreate_result'))
+        @php $recreateResult = session('queue_worker_recreate_result'); @endphp
+        <div class="{{ $recreateResult['ok'] ? 'form-success' : 'collect-error-banner' }}" data-queue-worker-recreate-result="{{ $recreateResult['ok'] ? 'success' : 'failure' }}">
+            <p>
+                @if ($recreateResult['ok'])
+                    {{ __('app.admin_queue_worker_recreate_success') }}
+                @else
+                    {{ __('app.admin_queue_worker_recreate_failed_'.($recreateResult['reason'] ?? 'command_failed')) }}
+                @endif
+            </p>
+
+            <dl class="queue-worker-card-grid">
+                <div class="queue-worker-card-row">
+                    <dt>{{ __('app.admin_queue_worker_recreate_field_bat_path') }}</dt>
+                    <dd>{{ $recreateResult['bat_path'] ?? __('app.admin_queue_worker_value_unknown') }}</dd>
+                </div>
+                <div class="queue-worker-card-row">
+                    <dt>{{ __('app.admin_queue_worker_recreate_field_expected_action') }}</dt>
+                    <dd>{{ $recreateResult['expected_action'] ?? __('app.admin_queue_worker_value_unknown') }}</dd>
+                </div>
+                <div class="queue-worker-card-row">
+                    <dt>{{ __('app.admin_queue_worker_recreate_field_actual_action') }}</dt>
+                    <dd>{{ $recreateResult['actual_action'] ?? __('app.admin_queue_worker_value_unknown') }}</dd>
+                </div>
+                <div class="queue-worker-card-row">
+                    <dt>{{ __('app.admin_queue_worker_recreate_field_matches') }}</dt>
+                    <dd>
+                        @if ($recreateResult['matches'] === true)
+                            {{ __('app.admin_queue_worker_value_yes') }}
+                        @elseif ($recreateResult['matches'] === false)
+                            {{ __('app.admin_queue_worker_recreate_value_no') }}
+                        @else
+                            {{ __('app.admin_queue_worker_value_unknown') }}
+                        @endif
+                    </dd>
+                </div>
+                <div class="queue-worker-card-row">
+                    <dt>{{ __('app.admin_queue_worker_recreate_field_started') }}</dt>
+                    <dd>{{ __('app.admin_queue_worker_recreate_value_no') }}</dd>
+                </div>
+            </dl>
+        </div>
+    @endif
+
     <div class="queue-worker-card">
         <div class="queue-worker-card-head">
             <h3>{{ __('app.queue_worker_card_title') }}</h3>
@@ -176,14 +232,21 @@
                         </button>
                     </form>
 
-                    <form method="POST" action="{{ route('queue-worker.install') }}" class="queue-worker-action-form">
+                    {{--
+                        Deliberately a PLAIN form submit (full page reload,
+                        no "queue-worker-action-form" class) — unlike the
+                        install()-backed forms elsewhere, this action never
+                        makes the worker "healthy", so the shared modal's
+                        poll-until-healthy JS (resources/views/partials/
+                        queue-worker-modal.blade.php) does not apply here.
+                        The result is rendered directly above from the
+                        flashed session value — see
+                        Admin\QueueWorkerController::recreate().
+                    --}}
+                    <form method="POST" action="{{ route('admin.queue-worker.recreate') }}">
                         @csrf
-                        <button
-                            type="submit"
-                            class="btn-primary queue-worker-action-button"
-                            data-loading-label="{{ __('app.admin_queue_worker_recover_button_loading') }}"
-                        >
-                            <span class="queue-worker-action-button-label">{{ __('app.admin_queue_worker_recover_button') }}</span>
+                        <button type="submit" class="btn-primary">
+                            {{ __('app.admin_queue_worker_recover_button') }}
                         </button>
                     </form>
 

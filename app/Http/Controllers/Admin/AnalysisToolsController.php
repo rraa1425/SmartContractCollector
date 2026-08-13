@@ -8,8 +8,13 @@ use App\Models\AnalysisTool;
 use App\Services\Analysis\AnalysisToolInstallerContract;
 use App\Services\Analysis\AnalysisToolInstallStateRecovery;
 use App\Services\Analysis\AnalysisToolRegistry;
+use App\Services\QueueWorkerUiStatusService;
+use App\Services\SystemSettingsService;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 
 /**
@@ -27,6 +32,7 @@ class AnalysisToolsController extends Controller
         private readonly AnalysisToolRegistry $registry,
         private readonly AnalysisToolInstallerContract $installer,
         private readonly AnalysisToolInstallStateRecovery $recovery,
+        private readonly SystemSettingsService $settings,
     ) {
     }
 
@@ -47,7 +53,99 @@ class AnalysisToolsController extends Controller
 
         $tools = AnalysisTool::query()->orderBy('group_key')->orderBy('name')->get();
 
-        return view('admin.analysis-tools.index', ['tools' => $tools, 'installer' => $this->installer]);
+        return view('admin.analysis-tools.index', [
+            'tools' => $tools,
+            'installer' => $this->installer,
+            'registry' => $this->registry,
+            // "بيئة تشغيل أدوات التحليل" — the saved PYTHONUSERBASE
+            // override, if any (see App\Services\SystemSettingsService and
+            // App\Services\Analysis\AnalysisProcessHomeResolver). Always
+            // read fresh from the database on every request, never cached,
+            // so a just-saved value is reflected immediately by the next
+            // "فحص التوفر" — see updateEnvironment() below.
+            'pythonUserBase' => $this->settings->get('PYTHONUSERBASE'),
+        ]);
+    }
+
+    /**
+     * "بيئة تشغيل أدوات التحليل" — saves (or clears) the single allow-listed
+     * PYTHONUSERBASE override used by App\Services\Analysis\
+     * AnalysisProcessHomeResolver for Python-based analysis subprocesses
+     * only (Slither today). Reuses the exact same SystemSettingsService/
+     * SystemSetting key-value store already used for collector_python/
+     * collector_path/etherscan_api_key — no second settings system, no new
+     * migration. Never writes to .env, never mutates this PHP process's own
+     * (or Apache's, or Windows') environment — see AnalysisProcessHomeResolver
+     * for where the saved value is actually consumed, always scoped to one
+     * subprocess's own $env array.
+     */
+    public function updateEnvironment(Request $request): RedirectResponse
+    {
+        $normalized = $this->normalizePathInput($request->input('python_userbase'));
+
+        $validated = Validator::make(
+            ['python_userbase' => $normalized],
+            ['python_userbase' => ['nullable', 'string', 'max:500', $this->readableDirectoryRule()]]
+        )->validate();
+
+        $this->settings->set('PYTHONUSERBASE', $validated['python_userbase'] ?: null);
+
+        return redirect()->route('admin.analysis-tools.index')->with('status', 'environment-updated');
+    }
+
+    /**
+     * Strips a single matching pair of surrounding quotes (e.g. a path
+     * pasted from a "Copy as path" clipboard action) and a trailing
+     * directory separator, and nothing else — never touches internal path
+     * content, and never collapses a bare Windows drive root ("C:\") into
+     * a bare drive letter ("C:"), which is a different, relative-path
+     * meaning on Windows, not the same directory.
+     */
+    private function normalizePathInput(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+
+        if ($value === '') {
+            return null;
+        }
+
+        if (strlen($value) >= 2) {
+            $first = $value[0];
+            $last = $value[-1];
+
+            if (($first === '"' && $last === '"') || ($first === "'" && $last === "'")) {
+                $value = trim(substr($value, 1, -1));
+            }
+        }
+
+        if ($value === '') {
+            return null;
+        }
+
+        $trimmed = rtrim($value, '\\/');
+
+        if ($trimmed === '' || preg_match('#^[A-Za-z]:$#', $trimmed) === 1) {
+            return $value;
+        }
+
+        return $trimmed;
+    }
+
+    private function readableDirectoryRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if ($value === null || $value === '') {
+                return;
+            }
+
+            if (! is_string($value) || ! is_dir($value) || ! is_readable($value)) {
+                $fail(__('app.analysis_tools_environment_error_not_directory'));
+            }
+        };
     }
 
     /**
@@ -58,9 +156,95 @@ class AnalysisToolsController extends Controller
      */
     public function checkAvailability(AnalysisTool $tool): RedirectResponse
     {
-        $this->registry->checkAvailability($tool);
+        $result = $this->registry->checkAvailability($tool);
 
-        return redirect()->route('admin.analysis-tools.index')->with('status', 'availability-checked')->with('checked_tool_id', $tool->id);
+        return redirect()->route('admin.analysis-tools.index')
+            ->with('status', 'availability-checked')
+            ->with('checked_tool_id', $tool->id)
+            ->with('checked_tool_message', $this->checkedFlashMessage($tool->fresh(), $result));
+    }
+
+    /**
+     * Generic "التفاصيل" diagnostics screen — the same view renders for
+     * every registered tool (Slither, Mythril, a future tool, whatever),
+     * driven entirely by the route-model-bound $tool row and the existing
+     * authoritative services below. Performs no process execution at all:
+     * every value shown here is either a trusted, already-persisted
+     * database field or a pure computation over those fields
+     * (AnalysisToolRegistry::isReady()/hasValidConfiguration()) — the last
+     * live availability probe was whenever "فحص التوفر"/"إعادة فحص
+     * التوفر" was last pressed, never triggered by viewing this page.
+     */
+    public function details(AnalysisTool $tool): View
+    {
+        return view('admin.analysis-tools.details', [
+            'tool' => $tool,
+            'ready' => $this->registry->isReady($tool),
+            'configValid' => $this->registry->hasValidConfiguration($tool),
+            'workerStatus' => app(QueueWorkerUiStatusService::class)->snapshot()['status'] ?? 'unknown',
+        ]);
+    }
+
+    /**
+     * Re-runs the exact same safe version-only probe as the existing
+     * "فحص التوفر" action above (same AnalysisToolRegistry::
+     * checkAvailability() call, same rate limiter) — this is deliberately
+     * not a second readiness implementation, only a second entry point
+     * into the one that already exists. Accepts nothing from the request
+     * beyond the route-bound $tool itself: no command, path, or argument
+     * is ever read from the POST body, so this can never be used to probe
+     * anything other than the trusted, already-configured tool.
+     */
+    public function recheck(AnalysisTool $tool): RedirectResponse
+    {
+        $result = $this->registry->checkAvailability($tool);
+
+        return redirect()
+            ->route('admin.analysis-tools.details', $tool)
+            ->with('status', 'availability-checked')
+            ->with('checked_tool_message', $this->checkedFlashMessage($tool->fresh(), $result));
+    }
+
+    /**
+     * Generic "تفعيل/تعطيل الأداة" action — the ONLY column this can ever
+     * change is is_enabled. The request may submit nothing but a strict
+     * boolean 'enabled' flag; no tool key/driver/executable_path/
+     * docker_image/version_command/timeout/argument is ever read from the
+     * request, so a poisoned field in the POST body can never alter this
+     * or any other tool's configuration.
+     *
+     * Disabling is always immediate — an admin may take a tool out of use
+     * at any time. Enabling first re-runs the exact same trusted
+     * AnalysisToolRegistry::checkAvailability() probe used by "فحص
+     * التوفر"/"إعادة فحص التوفر" (never a request-supplied command/path,
+     * never a contract analysis, never a Queue Worker start) and only
+     * flips is_enabled to true when the resulting last_checked_status is
+     * STATUS_AVAILABLE right now — an unavailable tool can never be left
+     * "enabled" through this action, even if a stale previous check once
+     * said it was available.
+     */
+    public function activation(Request $request, AnalysisTool $tool): RedirectResponse
+    {
+        $request->validate([
+            'enabled' => ['required', 'boolean'],
+        ]);
+
+        if (! $request->boolean('enabled')) {
+            $tool->update(['is_enabled' => false]);
+
+            return redirect()->route('admin.analysis-tools.index')->with('status', 'tool-disabled');
+        }
+
+        $result = $this->registry->checkAvailability($tool);
+
+        if ($result['status'] !== AnalysisTool::STATUS_AVAILABLE) {
+            return redirect()->route('admin.analysis-tools.index')
+                ->withErrors(['activation' => __('app.analysis_tools_activation_enable_failed')]);
+        }
+
+        $tool->update(['is_enabled' => true]);
+
+        return redirect()->route('admin.analysis-tools.index')->with('status', 'tool-enabled');
     }
 
     /**
@@ -108,6 +292,50 @@ class AnalysisToolsController extends Controller
         return redirect()->route('admin.analysis-tools.index')
             ->with('status', 'install-queued')
             ->with('install_queued_tool_name', $tool->name);
+    }
+
+    /**
+     * Builds the actual, current-result Arabic/English flash message for
+     * "فحص التوفر"/"إعادة فحص التوفر" — replaces the previous
+     * always-the-same "اكتمل فحص التوفر." text, which told the admin the
+     * request completed but never what it actually found. Reads only the
+     * $result this same request's AnalysisToolRegistry::checkAvailability()
+     * call just returned (never re-derives status independently) plus
+     * AnalysisToolRegistry::isReady() on the freshly-updated $tool — the
+     * same two authoritative sources every other part of this page already
+     * uses. The failure branch reuses the existing, already-translated
+     * app.analysis_tools_details_reason_* strings (no new failure-message
+     * text invented here) so a real failure is always described the same
+     * way everywhere on this page. Never includes a version unless this
+     * check itself just confirmed one, and never includes a command, path,
+     * or raw process output.
+     */
+    private function checkedFlashMessage(AnalysisTool $tool, array $result): string
+    {
+        if ($this->registry->isReady($tool)) {
+            return $result['version'] !== null
+                ? __('app.analysis_tools_checked_flash_ready', ['tool' => $tool->name, 'version' => $result['version']])
+                : __('app.analysis_tools_checked_flash_ready_no_version', ['tool' => $tool->name]);
+        }
+
+        if ($result['status'] === AnalysisTool::STATUS_AVAILABLE) {
+            // Available right now but not enabled — not a failure, just
+            // not "ready" yet; never described with the same failure-reason
+            // copy used for a genuine missing/misconfigured/unsupported
+            // result.
+            return __('app.analysis_tools_checked_flash_available_but_disabled', ['tool' => $tool->name]);
+        }
+
+        $reasonKey = in_array($result['status'], [
+            AnalysisTool::STATUS_MISSING,
+            AnalysisTool::STATUS_MISCONFIGURED,
+            AnalysisTool::STATUS_UNSUPPORTED,
+        ], true) ? $result['status'] : 'unknown';
+
+        return __('app.analysis_tools_checked_flash_not_ready', [
+            'tool' => $tool->name,
+            'reason' => __('app.analysis_tools_details_reason_'.$reasonKey),
+        ]);
     }
 
     /**

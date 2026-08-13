@@ -79,8 +79,10 @@ class AnalysisToolInstaller implements AnalysisToolInstallerContract
         'python' => 'installViaPython',
     ];
 
-    public function __construct(private readonly AnalysisCommandRunnerContract $runner)
-    {
+    public function __construct(
+        private readonly AnalysisCommandRunnerContract $runner,
+        private readonly AnalysisProcessHomeResolver $homeResolver,
+    ) {
     }
 
     public function supports(AnalysisTool $tool): bool
@@ -124,7 +126,7 @@ class AnalysisToolInstaller implements AnalysisToolInstallerContract
         $installResult = $this->runner->run(
             array_merge($python, ['-m', 'pip', 'install', '--user', $spec['package']]),
             base_path(),
-            [],
+            $this->homeResolver->environmentOverrides([]),
             self::INSTALL_TIMEOUT_SECONDS
         );
 
@@ -150,7 +152,12 @@ class AnalysisToolInstaller implements AnalysisToolInstallerContract
         // The task is not successful until this actually succeeds — pip
         // reporting success is never, by itself, treated as install
         // success.
-        $verifyResult = $this->runner->run([$executablePath, '--version'], base_path(), [], self::PROBE_TIMEOUT_SECONDS);
+        $verifyResult = $this->runner->run(
+            [$executablePath, '--version'],
+            base_path(),
+            $this->homeResolver->environmentOverrides([], $executablePath),
+            self::PROBE_TIMEOUT_SECONDS
+        );
 
         if (! $verifyResult->ok) {
             Log::warning('Analysis tool install: post-install version check failed', [
@@ -185,7 +192,7 @@ class AnalysisToolInstaller implements AnalysisToolInstallerContract
             $versionResult = $this->runner->run(
                 array_merge([$bin], $args, ['--version']),
                 base_path(),
-                [],
+                $this->homeResolver->environmentOverrides([]),
                 self::PROBE_TIMEOUT_SECONDS
             );
 
@@ -208,7 +215,7 @@ class AnalysisToolInstaller implements AnalysisToolInstallerContract
             $pipResult = $this->runner->run(
                 array_merge([$bin], $args, ['-m', 'pip', '--version']),
                 base_path(),
-                [],
+                $this->homeResolver->environmentOverrides([]),
                 self::PROBE_TIMEOUT_SECONDS
             );
 
@@ -254,7 +261,7 @@ class AnalysisToolInstaller implements AnalysisToolInstallerContract
         $scriptsResult = $this->runner->run(
             array_merge($python, ['-c', $probeCode]),
             base_path(),
-            [],
+            $this->homeResolver->environmentOverrides([]),
             self::PROBE_TIMEOUT_SECONDS
         );
 
